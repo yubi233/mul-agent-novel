@@ -8,12 +8,13 @@ on:
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
-# Pages 对象本身由下面的 "Ensure Pages site" 步骤用 pages:write 创建，
-# 之后 configure-pages 才能拿到 site 信息。
 permissions:
   contents: read
   pages: write
   id-token: write
+  # deploy-pages 要读本次 run 的产物元数据，缺这条会报
+  # "Fetching artifact metadata failed / No artifacts named github-pages"
+  actions: read
 
 concurrency:
   group: pages
@@ -28,33 +29,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 显式把 Pages 建起来并设为 workflow 构建模式。
-      # 404 = 尚未创建；已存在时 PUT 幂等，只是把 build_type 纠正为 workflow。
-      - name: Ensure Pages site
+      - name: Inspect Pages config
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          code=$(curl -s -o /tmp/pages.json -w '%{http_code}' \
+          echo "--- GET /pages ---"
+          curl -s -w '\nHTTP %{http_code}\n' \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/pages")
-          echo "GET /pages -> $code"
-          if [ "$code" = "404" ]; then
-            curl -s -X POST \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/pages" \
-              -d '{"build_type":"workflow"}' | head -c 400
-            echo
-          else
-            curl -s -X PUT \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/pages" \
-              -d '{"build_type":"workflow"}' | head -c 400
-            echo
-          fi
+            "https://api.github.com/repos/$REPO/pages" | head -c 900
+          echo
+          echo "--- 确保 build_type=workflow ---"
+          curl -s -X POST -w '\nHTTP %{http_code}\n' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/pages" \
+            -d '{"build_type":"workflow"}' | head -c 400
+          curl -s -X PUT -w '\nHTTP %{http_code}\n' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/pages" \
+            -d '{"build_type":"workflow"}' | head -c 400
+          echo
+          echo "--- GET /pages (after) ---"
+          curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/pages" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print({k:d.get(k) for k in ('status','build_type','html_url','cname')})" 2>&1 | head -c 400
 
       - uses: actions/configure-pages@v5
         with:
@@ -62,5 +64,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
+
+      - name: List run artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/actions/runs/$RUN/artifacts" \
+            | python3 -c "import json,sys;d=json.load(sys.stdin);print([(a['name'],a['size_in_bytes']) for a in d.get('artifacts',[])])"
+
       - id: deployment
         uses: actions/deploy-pages@v4
