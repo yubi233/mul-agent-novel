@@ -212,7 +212,10 @@ class LifecycleTests(EngineCase):
         self.assertTrue(final['draft'])
         self.assertEqual(final['final_draft'], final['draft'])
         self.assertIsNone(final['pending_candidate'])
-        self.assertEqual(len(final['events']), 7)
+        # 演示现在还会把角色内心采用为 thought：5 轮里凡是本人有内心就多一条事件。
+        thoughts = [e for e in final['events'] if e['kind'] == 'thought']
+        self.assertEqual(len(final['events']), 7 + len(thoughts))
+        self.assertTrue(thoughts, '演示应展示内心落位')
         self.assertEqual(fake.calls, [])
         for event in final['events']:
             if event['kind'] == 'speech':
@@ -222,6 +225,11 @@ class LifecycleTests(EngineCase):
                 self.assertEqual(source['decision']['verdict'], 'accept')
                 if event['kind'] == 'speech':
                     self.assertEqual(event['text'], source['output']['speech'])
+                if event['kind'] == 'thought':
+                    # 内心逐字等于本人 private_thought，且不进任何人感知
+                    self.assertEqual(event['text'], source['output']['private_thought'])
+                    self.assertEqual(event['visible_to'], [])
+                    self.assertIn(event['text'], final['draft'])
         girl_tasks = [t for t in final['tasks'] if t['agent_id'] == 'zhu']
         self.assertNotIn('F3', {f['id'] for f in girl_tasks[0]['input']['projection']['known_facts']})
         self.assertIn('F3', {f['id'] for f in girl_tasks[1]['input']['projection']['known_facts']})

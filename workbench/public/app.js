@@ -559,7 +559,7 @@
   function eventCard(event, compact = false) {
     const item = make('article', compact ? 'inspector-event' : 'event-row');
     const meta = make('div', 'event-meta');
-    meta.append(make('span', 'event-speaker', agentName(event.speaker_id)), make('span', 'event-kind', ({ speech: '发言', action: '行动', observation: '观察' })[event.kind] || event.kind));
+    meta.append(make('span', 'event-speaker', agentName(event.speaker_id)), make('span', 'event-kind', ({ speech: '发言', action: '行动', observation: '观察', thought: '内心' })[event.kind] || event.kind));
     if (!compact && event.source_task_id) {
       const task = array(state.run?.tasks).find((entry) => entry.id === event.source_task_id);
       if (task) {

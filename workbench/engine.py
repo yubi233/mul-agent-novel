@@ -267,13 +267,17 @@ def validate_project(data):
     if not isinstance(events, list) or len(events) > 100:
         raise ValidationError('initial_events 必须是最多 100 项的数组。')
     for e in events:
-        if not isinstance(e, dict) or e.get('kind') not in {'speech', 'action', 'observation'}:
-            raise ValidationError('事件 kind 须为 speech、action 或 observation。')
+        if not isinstance(e, dict) or e.get('kind') not in {'speech', 'action', 'observation', 'thought'}:
+            raise ValidationError('事件 kind 须为 speech、action、observation 或 thought。')
         if e.get('speaker_id') not in ids | {'world'}:
             raise ValidationError('初始事件 speaker_id 无效。')
         e['text'] = text(e.get('text'), '事件 text', 12000, False)
         e['visible_to'] = require_ids(e.get('visible_to', []), ids, 'visible_to')
         e['fact_ids'] = require_ids(e.get('fact_ids', []), fids, 'fact_ids')
+        if e['kind'] == 'thought':
+            # 内心不是可感知事件：谁都不听见、看不见，只供主写落位。
+            if e['visible_to']:
+                raise ValidationError('内心事件不进入任何角色感知，visible_to 须为空。')
         check_fact_permissions(p, e)
     staff = p.get('staff') or []
     if not isinstance(staff, list) or len(staff) > 4:
@@ -308,6 +312,18 @@ def validate_project(data):
     author = p.setdefault('behavior_author', 'actor')
     if author not in {'actor', 'controller'}:
         raise ValidationError('behavior_author 须为 actor（角色本人写行为）或 controller（旧模式）。')
+    # 视点人物与内心许可名单。thought_allow 缺省＝全体角色可写内心（网文惯例）；
+    # 显式给空数组＝关闭内心落位，回到只由主写写视点观察的旧行为。
+    pov = p.get('pov')
+    if pov is not None:
+        if pov not in ids:
+            raise ValidationError('pov 必须是项目内角色 ID。')
+        p['pov'] = pov
+    allow = p.get('thought_allow')
+    if allow is None:
+        p['thought_allow'] = sorted(ids)
+    else:
+        p['thought_allow'] = require_ids(allow, ids, 'thought_allow')
     lines = p.setdefault('given_lines', [])
     if not isinstance(lines, list) or len(lines) > 120:
         raise ValidationError('given_lines 必须是最多 120 项的数组。')
@@ -434,7 +450,7 @@ your_given_lines 是你的台词单，是作者写死的句子：时机一到必
 不用中文破折号（——）；需要停顿用逗号或句号。
 action 用第三人称写本人（如「他抬手」「那个人侧身」），不要用「我」；speech 用第一人称。
 必须等待别人回应时停止，不替对方完成接下来几轮。普通细节可表达，不能新设伤势、能力、私史、交易等事实。
-只输出一个 JSON 对象，字段为 speech（本人说出口的原话，不加标签）、action（本人这一拍的行为正文：动作、反应、表情、语气，不是一句意图；对白放 speech，不写进 action）、private_thought（必要时的本人内心）。三个字段均为字符串；无内容用空字符串，不为填栏目编写。'''
+只输出一个 JSON 对象，字段为 speech（本人说出口的原话，不加标签）、action（本人这一拍的行为正文：动作、反应、表情、语气，不是一句意图；对白放 speech，不写进 action）、private_thought（本人此刻真正的内心；可能被写进正文成为「心想」句，所以只写你确实会想的，不用来交代剧情或复述已知事实，短而具体）。三个字段均为字符串；无内容用空字符串，不为填栏目编写。'''
 
 STAFF_SYSTEM = '''你是设定交代岗。只负责把作者指派的规则、标尺、前因、经济与秩序事实写成可直接落位的交代正文。
 direction 是主控给这一拍的大致方向，只作取舍参考；事实与数值仍以 brief 和获准材料为准。
@@ -453,11 +469,12 @@ CONTROLLER_SYSTEM = '''你是串行小说创作主控。payload 的 project 只�
 你不能重写候选对白；speech 事件必须逐字等于候选 speech。action 事件必须逐字等于候选 attempt（角色本人写的行为正文）；不合规就拒绝候选，改写 direction 后重新调度，不得替角色改写行为。候选含中文破折号（——）时拒绝并重派；direction 不用破折号。
 不要把台词判断变成世界真相。尤其不能用某人说“你骨裂了”创造伤势，不能因为台词写出就自动授权秘密。
 检查候选包含的事实，引用相关 fact_ids，遵守 known_by/share_with；fact_ids 只挂候选本人 known_by 的事实，场景背景事实不要挂到不知情角色的事件，不确定就留空；新伤势、私史、福利、能力、数值无依据就拒绝，不让下一角色读到。
-visible_to 只列实际能感知的角色 ID，不能包含不在场者。private_thought 不得出现在 events；记忆只是本人信念，不是世界事实。
+visible_to 只列实际能感知的角色 ID，不能包含不在场者。记忆与内心只是本人信念，不是世界事实。
+内心可落位：判定候选的 private_thought 对塑人、立动机或推剧情有用时，可额外采用一条 thought 事件（text 逐字等于候选 private_thought，visible_to 留空，谁都不感知，只供主写写成「心想」句）。三条门槛：一是只在情绪转折、价值判断、隐瞒或决断的当口用，寒暄与动作过程不写；二是不要每拍都写，全批大致不超过角色轮数的三分之一；三是它只是本人相信的事，写成内心可以，写成旁白断言世界事实不行。thought_allow 未列出该角色时不得采用。
 接受后可选择当前受影响角色，也可 write（本段互动自然完成）或 pause（事实冲突需要作者处理）。未知不能靠编造消除。
 项目含设定交代岗（staff）时，规则、标尺、前因类交代需求可 dispatch 给它：next_actor_id 填职能岗 id，direction 可省略，focus_event_ids 可引用全部已采用事件。其候选只能整体采用为一条 observation 事件（visible_to 留空、text 逐字等于候选 content，不得改写或拆分）；交代稿不进入任何角色感知，只供主写落位。对白与行动仍由角色承担，交代岗只管直陈交代。payload 含 staff_turns 与 staff_budget，交代岗预算将尽时请直接 write 或 dispatch 角色。
 只输出 JSON：
-{"action":"dispatch|write|pause","next_actor_id":"角色ID或空字符串","direction":"给下一角色的本拍大致行为（一句话；只写意图与结果约束，不写台词、不写具体动作细节）","focus_event_ids":["已有事件ID"],"reason":"给作者看的简短调度依据，不含思维过程","adoption":null或{"candidate_id":"当前候选ID","verdict":"accept|reject","reason":"简短采用或拒绝说明","events":[{"kind":"speech|action","text":"采用原话或角色行为正文（action 逐字等于候选 attempt）","visible_to":["角色ID"],"fact_ids":["F1"]}]}}
+{"action":"dispatch|write|pause","next_actor_id":"角色ID或空字符串","direction":"给下一角色的本拍大致行为（一句话；只写意图与结果约束，不写台词、不写具体动作细节）","focus_event_ids":["已有事件ID"],"reason":"给作者看的简短调度依据，不含思维过程","adoption":null或{"candidate_id":"当前候选ID","verdict":"accept|reject","reason":"简短采用或拒绝说明","events":[{"kind":"speech|action|thought","text":"采用原话、角色行为正文或角色内心（thought 逐字等于 private_thought）","visible_to":["角色ID"]（thought 留空），"fact_ids":["F1"]}]}}
 有候选就必须处理它，没有候选 adoption 为 null。拒绝时 events 为空。收到无话/无动作的有效沉默可以接受空事件。reason 不投给角色。'''
 
 WRITER_SYSTEM = '''你是连续正文主写。把已采用的事件与对白组织为一段自然连贯的中文小说。
@@ -465,6 +482,7 @@ WRITER_SYSTEM = '''你是连续正文主写。把已采用的事件与对白组�
 只使用给定获准事实、采用原话和读者允许的内容。保留台词的语义、立场与言语效力，不新增角色回应、伤势、能力、私史或其他设定。不重复写发生过的动作。
 事件中的 speech 是角色说出口的原话：必须以引号作为对白落位，一字不改；不得改写成内心独白、转述或旁白，不得把两句并成一句。
 事件中的 action 是角色本人写的行为正文：逐字保留（含标点），不得增删字词、不得改写行为内容；只允许调整事件之间的顺序与段落切分。
+事件中的 thought 是角色本人此刻的内心：写成「某某心想，……」「某某心里道，……」这类归属明确的内心句，文字逐字保留（含标点），只允许在句首加归属与「想/心道/暗想」一类提示，不得改写成对白（不加引号当作说出口的话）、不得改写成无归属的旁白断言、不得扩写成心理论述段。内心属于该角色本人的判断，不能当作已发生的事实来叙述；种 thought 不要并成一句，也不要集中堆在段末。
 对白是主承载体：引号内字数占比向 25–40% 靠；叙述只做短句衔接，不铺陈动作与心理论述，不把交代写成连续旁白段落。对白占比由已采用 speech 决定，不得为凑比例新增台词。
 设定交代岗的 observation 供稿是场景信息，不是角色行为：你只能把它作为视点观察、算钱或过渡旁白落位，保留其事实与数值；不得改写成角色的新对白、新动作或新反应。若交代需要由角色说出，应由主控调度角色在 speech/action 事件里承担，不得由你代写。原稿句子不得整段照搬成旁白论述段。
 on_stage_actor_ids 只用于确认在场与称呼，不授权你为他们新增行为。需要角色反应时，用 action 事件里已有的反应，不新造。
@@ -480,7 +498,7 @@ WRITER_REVISE_SYSTEM = '''你是连续正文主写（返修轮）。输入含上
 修订后仍只输出完整正文，不输出修订说明或问题清单。'''
 
 REVIEWER_SYSTEM = '''你是独立复核。输入含作者项目、已采用事件、角色实际请求与原产物、主控采用记录和最终正文。
-核实：角色是否收到他人私密信息；台词是否来自本人原产物、后续是否接住；给定句是否逐字落位（少一句、改一字都算）；新事实有没有来源；实际伤势/时间/名字/先后是否一致；必需事件是否漏写；角色行为是否都来自已采用的 action 事件（角色本人写的 attempt；角色在 action 里接别人的戏、写别人的可见反应是允许的），主写有没有在 action 之外新增动作、反应、表情，有没有把 action 扩写成新动作，有没有替非视点角色写内心，direction 与 action 的结果约束是否一致，主写是否逐字保留了 action 与 speech（含标点、不增删字词）；设定交代岗供稿的事实、数值与直陈语气是否保留、是否拆织进对白或视点观察——不要求整段照搬，也不许夹带无来源新设定；动作与对白是否自然，是否被强迫按情绪指令表演。
+核实：thought 事件是否只来自获准角色（thought_allow）、是否逐字等于该角色 private_thought、正文是否给了明确归属（心想/心道）而不是写成对白或无归属旁白断言、是否被扩写成心理论述段或被并句、是否被当成已发生事实叙述；**未获准角色的内心不得出现在正文**；角色是否收到他人私密信息；台词是否来自本人原产物、后续是否接住；给定句是否逐字落位（少一句、改一字都算）；新事实有没有来源；实际伤势/时间/名字/先后是否一致；必需事件是否漏写；角色行为是否都来自已采用的 action 事件（角色本人写的 attempt；角色在 action 里接别人的戏、写别人的可见反应是允许的），主写有没有在 action 之外新增动作、反应、表情，有没有把 action 扩写成新动作，有没有替非视点角色写内心，direction 与 action 的结果约束是否一致，主写是否逐字保留了 action 与 speech（含标点、不增删字词）；设定交代岗供稿的事实、数值与直陈语气是否保留、是否拆织进对白或视点观察——不要求整段照搬，也不许夹带无来源新设定；动作与对白是否自然，是否被强迫按情绪指令表演。
 不要仅检查禁词，不因前一岗位自称合格就给通过。给出具体位置、原文与依据；拿不到必要依据时写问题，不能宣称验证通过。
 issues 最多 8 条，按严重度排序；summary 不超过 80 字；只列会改变采用结论的问题，同类问题合并成一条。
 只输出 JSON：{"verdict":"pass|revise","summary":"给作者的简短结论","issues":[{"severity":"high|medium|low","location":"事件ID/任务ID/正文位置","evidence":"具体证据","reason":"问题","suggestion":"最小修订建议"}]}。
@@ -644,7 +662,11 @@ class DemoProvider:
                                    'fact_ids': ['F3'] if candidate['actor_id'] == 'tuoba' and count == 2 else []})
                 if candidate['attempt']:
                     events.append({'kind': 'action', 'text': candidate['attempt'], 'visible_to': ['tuoba', 'zhu'], 'fact_ids': []})
-                adoption = {'candidate_id': candidate['id'], 'verdict': 'accept', 'reason': '演示：采用可见台词，私下心理仅保留给本人。', 'events': events}
+                if candidate.get('private_thought'):
+                    # 内心不进任何人感知，只供主写写成「心想」句。
+                    events.append({'kind': 'thought', 'text': candidate['private_thought'], 'visible_to': [], 'fact_ids': []})
+                adoption = {'candidate_id': candidate['id'], 'verdict': 'accept',
+                            'reason': '演示：采用可见台词与行为；本人内心另行落位。', 'events': events}
             value = {'action': 'write' if count >= 5 else 'dispatch', 'next_actor_id': '' if count >= 5 else ('zhu' if count % 2 == 0 else 'tuoba'),
                      'direction': '按上一句追问或回应，保持距离；不替对方回答。',
                      'focus_event_ids': [], 'reason': '演示：按最新问话交给受影响的人；保留尚未解释的识别来源。', 'adoption': adoption}
@@ -657,11 +679,21 @@ class DemoProvider:
                 {'speech': '那就在巷口说。', 'attempt': '沈青梧望了一眼巷口，仍与少年保持距离。', 'private_thought': '先留在能看见退路的地方。'}]
             value = lines[min(count, len(lines) - 1)]
         elif kind == 'writer':
-            value = '“等一下，你是沈青梧吧？”\n\n沈青梧看住了他。\n\n“你怎么知道我的名字？”\n\n“我叫陈砚舟。至于怎么认出你的，现在不方便说。你要走，我不拦。”\n\n“不方便说？那你为什么帮我？”\n\n“在这里看着人被杀，我做不到。你还有什么想问的，可以接着问。”\n\n沈青梧望了一眼巷口，仍与他保持着距离。\n\n“那就在巷口说。”'
+            # 注意：四个 non-empty private_thought 都要逐字落位——采用的内心不许静默丢弃。
+            value = ('“等一下，你是沈青梧吧？”\n\n'
+                     '沈青梧看住了他。她心想，我没有告诉过他。他是认出了我，还是听谁说过？\n\n'
+                     '“你怎么知道我的名字？”\n\n'
+                     '陈砚舟心里道，不能解释自己的私密识别来源。\n\n'
+                     '“我叫陈砚舟。至于怎么认出你的，现在不方便说。你要走，我不拦。”\n\n'
+                     '沈青梧心想，他没有回答。我得听听他的来意。\n\n'
+                     '“不方便说？那你为什么帮我？”\n\n'
+                     '“在这里看着人被杀，我做不到。你还有什么想问的，可以接着问。”\n\n'
+                     '沈青梧望了一眼巷口，仍与他保持着距离。她心里道，先留在能看见退路的地方。\n\n'
+                     '“那就在巷口说。”')
         elif kind == 'segmenter':
             value = run['draft']
         else:
-            value = {'verdict': 'pass', 'summary': '演示复核：串行交接完成。私有识别来源未进入沈青梧输入；她的追问改变了接下来谈话的位置。此为预录演示，不是模型质量验证。', 'issues': []}
+            value = {'verdict': 'pass', 'summary': '演示复核：串行交接完成。私有识别来源未进入沈青梧输入；采用的内心都已逐字落位且归属明确。此为预录演示，不是模型质量验证。', 'issues': []}
         return {'raw_output': value if isinstance(value, str) else dump(value), 'model': 'demo-scripted', 'requested_model': 'demo-scripted',
                 'stop_reason': 'end_turn', 'usage': {'input_tokens': 0, 'output_tokens': 0}, 'response_id': 'demo-' + uuid.uuid4().hex[:8]}
 
@@ -745,8 +777,8 @@ def validate_controller(run, obj):
             raise ValidationError('采用 verdict 无效。')
         text(adoption.get('reason', ''), '采用 reason', 4000)
         events = adoption.get('events')
-        if not isinstance(events, list) or len(events) > 2:
-            raise ValidationError('一次候选最多采用一个说话事件和一个动作结果。')
+        if not isinstance(events, list) or len(events) > 3:
+            raise ValidationError('一次候选最多采用一条对白、一条行为、一条内心。')
         if adoption['verdict'] == 'reject' and events:
             raise ValidationError('拒绝候选不能产生事件。')
         if candidate.get('kind') == 'staff':
@@ -767,12 +799,26 @@ def validate_controller(run, obj):
         else:
             kinds = set()
             for e in events:
-                if not isinstance(e, dict) or e.get('kind') not in {'speech', 'action'} or e['kind'] in kinds:
+                if (not isinstance(e, dict) or e.get('kind') not in {'speech', 'action', 'thought'}
+                        or e['kind'] in kinds):
                     raise ValidationError('采用事件类型无效或重复。')
                 kinds.add(e['kind'])
                 text(e.get('text'), '采用 text', 12000, False)
-                e['visible_to'] = require_ids(e.get('visible_to'), ids, '事件接收者')
+                e['visible_to'] = require_ids(e.get('visible_to', []), ids, '事件接收者')
                 e['fact_ids'] = require_ids(e.get('fact_ids', []), fids, '事件事实')
+                if e['kind'] == 'thought':
+                    # 内心只能来自角色本人的 private_thought，逐字不改，且不进任何角色感知。
+                    thought = (candidate.get('private_thought') or '').strip()
+                    if not thought:
+                        raise ValidationError('角色这一拍没有内心内容，不能凭空采用内心事件。')
+                    if e['text'] != candidate['private_thought']:
+                        raise ValidationError('主控不得改写角色内心；thought 必须逐字等于角色 private_thought。')
+                    if e['visible_to']:
+                        raise ValidationError('内心事件不进入任何角色感知，visible_to 须为空。')
+                    if candidate['actor_id'] not in run['project'].get('thought_allow', []):
+                        raise ValidationError('该角色未获准写内心；请拒绝候选或调整 thought_allow。')
+                    check_fact_permissions(p, e)
+                    continue
                 if candidate['actor_id'] not in e['visible_to']:
                     raise ValidationError('本人必须能感知自己已采用的言行。')
                 if e['kind'] == 'speech' and e['text'] != candidate['speech']:

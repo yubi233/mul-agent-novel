@@ -168,14 +168,14 @@
       if (!object(event) || typeof event.text !== 'string' || !event.text.trim()) return [];
       if (event.verdict && event.verdict !== 'accept') return [];
       if (event.source_task_id === 'initial') {
-        if (!['speech', 'action', 'observation'].includes(event.kind)) return [];
+        if (!['speech', 'action', 'observation', 'thought'].includes(event.kind)) return [];
         return [sourceMeta(event, {
           agent_id: '_author', kind: 'initial', task_id: 'initial', match: 'exact',
           label: '作者初始设定 · 采用原文',
           explanation: '正文与作者提供的初始事件' + (id(event.id) ? ' ' + event.id : '') + '逐字一致；说话人身份不代表该文字由角色任务生成。'
         })];
       }
-      if (event.kind !== 'speech' && event.kind !== 'action') return [];
+      if (event.kind !== 'speech' && event.kind !== 'action' && event.kind !== 'thought') return [];
       const source = tasks.get(event.source_task_id);
       if (!source) return unresolved(event, '来源任务缺失或 ID 不唯一', id(event.source_task_id));
       if (!completed(source) || afterWriter(source)) return [];
@@ -200,8 +200,11 @@
       const adoptions = matchingAdoptions.filter(task => !afterWriter(task));
       // An actor may finish before the writer but only be accepted afterward.
       if (matchingAdoptions.length && !adoptions.length) return [];
-      const actorWording = event.kind === 'speech' ? source.output.speech === event.text : source.output.attempt === event.text;
+      const actorWording = event.kind === 'speech' ? source.output.speech === event.text
+        : event.kind === 'thought' ? source.output.private_thought === event.text
+        : source.output.attempt === event.text;
       if (event.kind === 'speech' && !actorWording) return unresolved(event, '事件对白不等于角色 output.speech 的完整原话', source.id);
+      if (event.kind === 'thought' && !actorWording) return unresolved(event, '内心事件不等于角色 output.private_thought 的原文', source.id);
       if (event.kind === 'action' && (typeof source.output.attempt !== 'string' || !source.output.attempt)) {
         return unresolved(event, '角色产物没有有效行动尝试', source.id);
       }
@@ -210,12 +213,16 @@
       return links.map(adoption => {
         const aid = actorWording ? source.agent_id : 'controller';
         const wording = actorWording ?
-          (event.kind === 'speech' ? '角色 output.speech 的完整原话' : '角色 output.attempt 的完整措辞（结果是否成立由采用记录裁定）') :
+          (event.kind === 'speech' ? '角色 output.speech 的完整原话'
+            : event.kind === 'thought' ? '角色 output.private_thought 的完整内心原文，角色本人未说出口'
+            : '角色 output.attempt 的完整措辞（结果是否成立由采用记录裁定）') :
           '主控 output.adoption.events 的动作裁定原文，不是角色 attempt 原文';
         return sourceMeta(event, {
           agent_id: aid, kind: event.kind, task_id: actorWording ? source.id : adoption.id,
           candidate_task_id: source.id, adoption_task_id: adoption ? adoption.id : null, match: 'exact',
-          label: name(aid) + (actorWording ? (event.kind === 'speech' ? ' · 对白原文' : ' · 动作尝试原文') : ' · 动作裁定原文'),
+          label: name(aid) + (actorWording
+            ? (event.kind === 'speech' ? ' · 对白原文' : event.kind === 'thought' ? ' · 内心原文（未说出口）' : ' · 动作尝试原文')
+            : ' · 动作裁定原文'),
           explanation: '正文逐字匹配采用事件' + (id(event.id) ? ' ' + event.id : '') + '，并核验为' + wording + '；候选任务 ' + source.id +
             (adoption ? '，采用任务 ' + adoption.id + '。' : '；未找到可核验的主控采用任务，采用任务链接留空。')
         });
