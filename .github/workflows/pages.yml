@@ -8,6 +8,8 @@ on:
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
+# Pages 对象本身由下面的 "Ensure Pages site" 步骤用 pages:write 创建，
+# 之后 configure-pages 才能拿到 site 信息。
 permissions:
   contents: read
   pages: write
@@ -15,7 +17,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -25,7 +27,35 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      # enablement: 首次运行时仓库还没开 Pages，让 action 自己启用（需 pages: write）
+
+      # 显式把 Pages 建起来并设为 workflow 构建模式。
+      # 404 = 尚未创建；已存在时 PUT 幂等，只是把 build_type 纠正为 workflow。
+      - name: Ensure Pages site
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          code=$(curl -s -o /tmp/pages.json -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/pages")
+          echo "GET /pages -> $code"
+          if [ "$code" = "404" ]; then
+            curl -s -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/pages" \
+              -d '{"build_type":"workflow"}' | head -c 400
+            echo
+          else
+            curl -s -X PUT \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/pages" \
+              -d '{"build_type":"workflow"}' | head -c 400
+            echo
+          fi
+
       - uses: actions/configure-pages@v5
         with:
           enablement: true
