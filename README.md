@@ -1,0 +1,130 @@
+# 多 agent 协作写小说
+
+一套可运行、可审计的**多 agent 小说创作流水线**：先用模式卡把故事结构推演到场景卡，再让每个角色由独立 agent 扮演，主控按真实互动决定谁开口，主写把已采用的事件写成连贯正文，独立复核检查事实与逐字纪律。**每个字都能查到是谁写的。**
+
+[**▶ 打开在线回放**](https://yubi233.github.io/mul-agent-novel/) — 13 次真实运行记录，按时序播放，正文按 agent 标色。
+
+> **关于演示内容**：回放里的正文是同人二创（火影忍者、斗罗大陆），仅作技术能力展示，非商业用途。仓库里的模式卡库、工具链与工作台代码不含任何原作文本或设定。
+
+---
+
+## 它解决什么问题
+
+让多个 agent 合写一段小说，最容易出三种烂尾：
+
+1. **角色失真**——每个 agent 只拿到自己那一拍的任务，写出来的是「短、冷、宣告式」的台词，不是人话。
+2. **越权**——角色 A 知道了他不该知道的事；某个 agent 顺手替别人决定了胜负、伤势、去留。
+3. **无法归因**——最后一段正文到底谁写的？改坏了哪一步？无从追查。
+
+这套流水线针对这三点，给出的是**机制**，不是提示词玄学：
+
+| 问题 | 机制 |
+|---|---|
+| 角色失真 | 一角色一上下文；给的是完整处境、本人记忆与关系，不是「本拍写两句」；主控只给 `direction`（意图＋结果约束），行为由角色本人写，主控**不得改写** |
+| 越权 | 事实带授权名单（`known_by` / `share_with`），事件带可见范围（`visible_to`）；建运行即校验，组装输入按白名单重新装配，角色请求不带工具、不继承主控会话 |
+| 无法归因 | 每一句正文都与「已采用事件」逐字比对；命中则标该 agent 颜色，未命中标「主写组织」；全程留痕可回放 |
+
+## 两段流水线
+
+```
+① 剧情推演                              ② 多 agent 协作起草
+设定源 → 主线 → 剧集支线                 场景卡 → project.json
+        ↓ 模式卡检索（167 张 / F·M 标签）        ↓
+     单元卡（时间·事实·状态）               主控 ⇄ 角色×N（串行，各自独立上下文）
+        ↓                                      ↓ 已采用事件
+     场景卡（目标·事件链·知情差）            主写（连续正文）
+        ↓                                      ↓
+     [人工审批：唯一门禁]                    复核 → 分段 → 定稿
+```
+
+### ① 剧情推演
+
+长线先定三件事（主线概括、3–5 条支线、超凡体系），**不拆章**。再用 `data/cards` 的 167 张通用模式卡把结构落到单元卡与场景卡：
+
+```bash
+python3 tools/find_card.py stats                       # 看库分布
+python3 tools/find_card.py search --function F3 --limit 5
+python3 tools/find_card.py search --function F2 --mechanism M2
+python3 tools/find_card.py show P-001                  # 回读四拍
+```
+
+每张卡给的是可复用的因果结构：`trigger_context`（什么处境才成立）、`obstacle`（必须存在的阻力）、`reversal`（局面怎么翻）、`payoff`（读者拿到什么）、`cost_boundary`（**使用边界**，越界即失真）、`anti_patterns`（写成什么样就是失败）、`migration`（能迁到哪些场景）。
+
+**检索结果是候选面，不是适配裁定**——命中前必须回读四拍与反模式。
+
+### ② 多 agent 协作起草
+
+```bash
+cd workbench
+python3 tools/server_control.py ensure --port 8765     # 拉起工作台
+python3 tools/run_project.py --project project.json --step      # 先单步验调度
+python3 tools/run_project.py --project project.json --out draft.md
+```
+
+浏览器打开 `http://127.0.0.1:8765`，可逐 agent 看实际输入、原始响应、采用链。
+
+## 13 次真实运行，都在里面
+
+`site/data/demos/` 是从工作台 `data/runs/` 导出的真实记录（预录 demo 已排除）：
+
+| 运行 | 任务 | 字数 | 看什么 |
+|---|---|---|---|
+| N02-B1 v11 | 34 | 2412 | 归因 80%，逐步点亮效果最好 |
+| N02-B2 | 66 | 6536 | 行为分工＋互相加戏，最大样本 |
+| B2–B4 连写 | 85 | 3666 | 三批一次跑通，40 个角色轮 |
+| N02-B1 v10 | 37 | 2717 | 行为分工首测：主控 direction → 角色 action 逐字采用 |
+| N02-B1 v8 | 46 | 1822 | 主动触发词，7/7 给定句逐字 |
+| N02-B1 v3 | 45 | 1619 | 设定交代岗首次 live |
+| … 另 7 次 | | | 含复核退回、返修轮、对白率闸门等 |
+
+## 目录
+
+```
+skills/multi-agent-novel/
+  SKILL.md                         # 工作流总纲（可作为 agent skill 直接加载）
+  references/character-card-template.md   # 角色卡模板：七字段 + 投放纪律
+  references/unit-card-template.md        # 单元卡 / 场景卡模板
+data/cards/
+  cards.json                       # 167 张通用模式卡
+  index.json                       # F1–F6 / M1–M9 检索索引
+tools/
+  find_card.py                     # 模式卡检索
+  sanitize_cards.py                # 内部卡库 → 通用卡库的脱敏转换器
+  export_demos.py                  # 运行记录 → 静态回放数据
+workbench/                         # 串行创作工作台（Python 标准库，零依赖）
+site/                              # GitHub Pages 回放页
+```
+
+## 接入自己的模型
+
+工作台按 **Anthropic Messages** 协议发请求（`POST {STORY_ENDPOINT}/v1/messages`），任何兼容该协议的端点都能接。
+
+```bash
+export STORY_ENDPOINT=http://127.0.0.1:8080
+export STORY_MODEL=claude-sonnet-4-5
+export STORY_API_KEY=...              # 本地网关不校验时可留空
+export STORY_ALLOW_REMOTE=1           # 仅在连非 loopback 端点时需要
+cd workbench && python3 tools/server_control.py ensure
+```
+
+默认只允许 loopback 端点。完整变量表见 [`workbench/README.md`](workbench/README.md)。
+
+## 测试
+
+```bash
+cd workbench && python3 -m unittest discover -s tests    # 79 项
+```
+
+覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、来源归因、服务端。
+
+## 如实边界
+
+- **尚无经有效 A/B 证明的质量提升。** 这些记录证明的是「可运行、可审计、可追溯」，**不是**「多 agent 一定写得更好」。不要把它写成质量胜出的结论。
+- 隔离靠工具投放层（干净子会话／独立请求／白名单装配），不能靠「忘掉秘密」的提示词代替权限限制。宿主无法限制继承时，隔离未保证。
+- 自然语言里隐含的泄密、新事实、错误标注仍需主控与复核判断，不能承诺模型绝不推断或编造。
+- 复核是语义检查，不代替机器门禁与人工验收。
+- 归因覆盖率不是质量分：低归因说明主写做了较多组织与过渡，不代表写坏了。
+
+## 许可
+
+代码与文档 [MIT](LICENSE)。演示正文为同人二创，仅作技术展示，非商业用途，相关原作权利归各自作者与权利方所有。

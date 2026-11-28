@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多 agent 协作写小说 · 工作流回放</title>
+<meta name="description" content="真实运行记录回放：主控调度、角色独立上下文、主写成文、独立复核，正文可逐句追溯来源。">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到主内容</a>
+
+<header class="masthead">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div>
+      <h1>多 agent 协作写小说</h1>
+      <p class="sub">真实运行回放 · 每个字都能查到是谁写的</p>
+    </div>
+  </div>
+  <div class="head-meta">
+    <span class="pill" id="demo-count">载入中…</span>
+    <a class="ghost" href="https://github.com/yubi233/mul-agent-novel">源码</a>
+  </div>
+</header>
+
+<div class="notice">
+  <strong>演示内容为同人二创</strong>，仅作技术能力展示，非商业用途。页面所有轨迹、事件、正文均来自工作台真实 live 运行记录，不是摆拍；预录演示（demo 模式）已排除。
+</div>
+
+<main id="main" class="shell">
+  <!-- 左：档案列表 -->
+  <aside class="rail" aria-label="运行档案">
+    <div class="rail-head">
+      <h2>运行档案</h2>
+      <span class="hint" id="rail-hint"></span>
+    </div>
+    <div id="demo-list" class="demo-list"></div>
+  </aside>
+
+  <!-- 中：回放 -->
+  <section class="stage" aria-label="工作流回放">
+    <div id="stage-empty" class="stage-empty">
+      <p>从左侧选一次运行，看它当时是怎么跑出来的。</p>
+    </div>
+
+    <div id="stage-body" hidden>
+      <div class="stage-head">
+        <div>
+          <h2 id="demo-title"></h2>
+          <p id="demo-goal" class="goal"></p>
+        </div>
+        <div class="stat-row" id="demo-stats"></div>
+      </div>
+
+      <div class="controls" role="group" aria-label="回放控制">
+        <button id="btn-play" class="primary">▶ 播放</button>
+        <button id="btn-step">单步</button>
+        <button id="btn-reset" class="quiet">重来</button>
+        <label class="speed">
+          速度
+          <select id="speed">
+            <option value="1200">慢</option>
+            <option value="620" selected>正常</option>
+            <option value="260">快</option>
+            <option value="90">极快</option>
+          </select>
+        </label>
+        <span class="progress" id="progress">0 / 0</span>
+      </div>
+      <p class="keys">空格 播放/暂停 · ← → 单步</p>
+
+      <ol class="track" id="track" aria-label="执行轨迹"></ol>
+
+      <div class="panes">
+        <section class="pane">
+          <h3>正文 <small>按 agent 标色 · 点句子查来源</small></h3>
+          <div id="draft" class="draft"></div>
+        </section>
+        <section class="pane">
+          <h3>这一步拿到的输入</h3>
+          <div id="inspect" class="inspect"><p class="muted">播放或单步后显示当前任务的输入装配与原始响应。</p></div>
+        </section>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>工作台本体在仓库 <code>workbench/</code>，模式卡库在 <code>data/cards/</code>，生成回放数据的脚本是
+  <code>tools/export_demos.py</code>。</p>
+  <p class="muted">本工作流尚无经有效 A/B 证明的质量提升；这些记录证明的是「可运行、可审计、可追溯」，不是「多 agent 一定写得更好」。</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

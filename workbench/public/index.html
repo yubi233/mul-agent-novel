@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f5f3ec">
+  <title>串行创作室 · 全程可见的作者工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%231e514c'/%3E%3Cpath d='m14 15 20-5v7l-20 5zm0 12 20-5v7l-20 5z' fill='none' stroke='%23e7eee7' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/provenance.js" defer></script>
+  <script src="/draft-sources.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></symbol>
+    <symbol id="i-step" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7ZM19 5v14"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1A8 8 0 0 1 19.7 10M4.3 14a8 8 0 0 0 13.6 3.9"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6v15M12 6C9 3 5 3 2 4v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-3-1-7-1-10 2Z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  </svg>
+  <a class="skip-link" href="#mainWorkspace">跳到创作工作区</a>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="masthead">
+        <a class="brand" href="/" aria-label="串行创作室首页">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <div><h1>串行创作室</h1><span class="brand-subtitle">主控调度 · 角色隔离 · 全程可见</span></div>
+        </a>
+        <div class="header-context">
+          <span class="local-label"><span class="status-dot"></span>本地作者工作台</span>
+          <span id="modelBadge" class="model-badge" title="后端配置的模型">读取模型配置…</span>
+        </div>
+        <button id="newRunButton" class="button button-primary" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>新建运行</span></button>
+      </div>
+      <div class="command-bar">
+        <div class="command-context">
+          <span id="headerMode" class="badge badge-neutral">未选择运行</span>
+          <span id="headerStatus" class="command-status">准备好，开始一个新故事</span>
+        </div>
+        <div class="run-controls" aria-label="运行控制">
+          <button id="stepButton" class="button button-plain" type="button" disabled><svg class="icon"><use href="#i-step"/></svg>单步执行</button>
+          <button id="startButton" class="button button-teal" type="button" disabled><svg class="icon"><use href="#i-play"/></svg>连续运行</button>
+          <span class="control-divider" aria-hidden="true"></span>
+          <button id="pauseButton" class="button button-plain" type="button" disabled title="暂停将在当前模型调用结束后生效"><svg class="icon"><use href="#i-pause"/></svg>暂停</button>
+          <button id="cancelButton" class="button button-plain button-danger" type="button" disabled><svg class="icon"><use href="#i-stop"/></svg>取消</button>
+        </div>
+      </div>
+    </header>
+    <div id="connectionBanner" class="connection-banner" role="status" hidden><span id="connectionMessage"></span><button id="retryConnection" class="text-button" type="button">重新连接</button></div>
+    <div class="app-layout">
+      <aside class="sidebar" aria-label="运行档案与执行节点">
+        <section class="runs-section">
+          <div class="section-heading"><div><span class="eyebrow">WORKSPACE</span><h2>创作档案 <span id="runCount" class="count">0</span></h2></div><button id="refreshRuns" class="icon-button" type="button" aria-label="刷新运行档案" title="刷新运行档案"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
+          <div id="runList" class="run-list" aria-label="已保存的运行"><p class="muted small">正在读取本地档案…</p></div>
+        </section>
+        <section class="agents-section">
+          <div class="section-heading"><div><span class="eyebrow">CAST & CREW</span><h2>执行节点 <span id="agentCount" class="count">0</span></h2></div></div>
+          <p class="section-caption">主控逐步选择下一位发言者</p>
+          <div id="agentList" class="agent-list"><p class="sidebar-placeholder">创建运行后，角色与创作节点将在这里就位。</p></div>
+        </section>
+        <div class="sidebar-footer"><svg class="icon"><use href="#i-lock"/></svg><div><strong>作者全程可见</strong><p>你可审计全部记录。每个角色只接收被允许的实际输入。</p></div></div>
+      </aside>
+      <main id="mainWorkspace" class="main-workspace" tabindex="-1">
+        <section class="run-overview" aria-labelledby="runTitle">
+          <div class="run-eyebrow"><span id="runPhase" class="eyebrow">A STORY, ONE STEP AT A TIME</span><span id="runStatus" class="badge badge-neutral">待开始</span></div>
+          <h2 id="runTitle">让每一次落笔，都有来处。</h2>
+          <p id="sceneGoal" class="scene-goal">从一个场景开始，让角色独立回应，让主控逐步裁定。</p>
+          <div class="run-metadata"><span id="taskSummary">串行调度 · 可追溯记录</span><span id="runUpdated">内容保存在本地</span></div>
+          <div id="demoNotice" class="demo-notice" hidden><span class="demo-symbol" aria-hidden="true">演</span><span><strong>预录演示</strong> · 本次为脚本化示例，不会请求真实模型；仅用于体验调度与审计流程。</span></div>
+          <div id="runtimeNotice" class="runtime-notice" role="status" hidden></div>
+          <div id="runtimeError" class="runtime-error" role="alert" hidden></div>
+          <div id="actionError" class="runtime-error" role="alert" hidden></div>
+          <div id="budgetControls" class="budget-controls" hidden><div><strong>已到达角色调用预算</strong><p>本次运行已暂停；可明确追加调用次数后继续。</p></div><label for="additionalTurns">追加<input id="additionalTurns" type="number" value="2" min="1" max="20" step="1" inputmode="numeric" aria-label="追加角色调用次数">次</label><button id="extendBudgetButton" class="button button-teal" type="button">增加预算并继续</button></div>
+        </section>
+        <section class="task-section" aria-labelledby="taskHeading">
+          <div class="task-section-heading"><h3 id="taskHeading">串行轨迹 <span id="timelineCount" class="count">0</span></h3><span class="serial-caption"><span class="status-dot"></span>同一时刻，一个任务</span></div>
+          <div id="taskTimeline" class="task-timeline" aria-label="按顺序排列的任务"><div class="timeline-empty"><span>主控调度</span><span aria-hidden="true">→</span><span>角色候选</span><span aria-hidden="true">→</span><span>主控裁定</span><span aria-hidden="true">→</span><span>成文与审阅</span><small>点击任务，可查看它真正收到和返回的内容</small></div></div>
+        </section>
+        <section class="output-workbench" aria-label="创作输出">
+          <div class="workbench-toolbar">
+            <div id="workspaceTabs" class="tabs" role="tablist" aria-label="创作输出视图">
+              <button id="draftTab" class="tab active" role="tab" aria-selected="true" aria-controls="draftPanel" data-tab="draft" type="button">正文阅读</button>
+              <button id="reviewTab" class="tab" role="tab" aria-selected="false" aria-controls="reviewPanel" tabindex="-1" data-tab="review" type="button">审阅结果</button>
+              <button id="activityTab" class="tab" role="tab" aria-selected="false" aria-controls="activityPanel" tabindex="-1" data-tab="activity" type="button">活动记录</button>
+            </div>
+            <div class="export-links" aria-label="导出当前运行"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><a id="exportMarkdown" class="export-link" aria-disabled="true">Markdown</a><span aria-hidden="true">/</span><a id="exportJson" class="export-link" aria-disabled="true">JSON</a></div>
+          </div>
+          <div id="draftPanel" class="output-panel draft-panel" role="tabpanel" aria-labelledby="draftTab"><div id="draftContent"></div></div>
+          <div id="reviewPanel" class="output-panel" role="tabpanel" aria-labelledby="reviewTab" hidden><div id="reviewContent"></div></div>
+          <div id="activityPanel" class="output-panel" role="tabpanel" aria-labelledby="activityTab" hidden><div id="activityContent"></div></div>
+          <div class="workbench-footer"><span id="outputFootnote">候选先裁定，采用后成文。</span><span id="draftCount">0 字</span></div>
+        </section>
+      </main>
+      <aside class="inspector" aria-labelledby="inspectorHeading">
+        <div class="inspector-heading"><div><span class="eyebrow">UNDER THE HOOD</span><h2 id="inspectorHeading">任务检视</h2></div><span class="audit-tag">作者视角</span></div>
+        <div id="inspectorSummary" class="inspector-summary"><p class="muted small">点选一个节点或任务，展开完整执行记录。</p></div>
+        <div id="inspectorTabs" class="tabs inspector-tabs" role="tablist" aria-label="任务审计视图">
+          <button id="inputTab" class="tab active" role="tab" aria-selected="true" aria-controls="inputPanel" data-tab="input" type="button">实际输入</button>
+          <button id="rawTab" class="tab" role="tab" aria-selected="false" aria-controls="rawPanel" tabindex="-1" data-tab="raw" type="button">原始输出</button>
+          <button id="adoptionTab" class="tab" role="tab" aria-selected="false" aria-controls="adoptionPanel" tabindex="-1" data-tab="adoption" type="button">采用记录</button>
+        </div>
+        <div id="inspectorBody" class="inspector-body">
+          <div id="inputPanel" role="tabpanel" aria-labelledby="inputTab"><div id="inputContent"></div></div>
+          <div id="rawPanel" role="tabpanel" aria-labelledby="rawTab" hidden><div id="rawContent"></div></div>
+          <div id="adoptionPanel" role="tabpanel" aria-labelledby="adoptionTab" hidden><div id="adoptionContent"></div></div>
+        </div>
+        <div class="inspector-footer"><span class="status-dot"></span>实际请求与响应原样留痕</div>
+      </aside>
+    </div>
+  </div>
+  <dialog id="newRunDialog" class="new-run-dialog" aria-labelledby="newRunTitle" aria-describedby="newRunDescription">
+    <form id="newRunForm" novalidate>
+      <div class="dialog-heading"><div><span class="eyebrow">A NEW BEGINNING</span><h2 id="newRunTitle">开启一次创作</h2></div><button id="closeNewRun" class="icon-button" type="button" aria-label="关闭新建运行"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <p id="newRunDescription" class="dialog-description">设定场景与角色。每一步由主控串行推进，所有过程都可回看。</p>
+      <label class="field-label" for="newRunName">运行标题</label>
+      <input id="newRunName" class="text-input" type="text" maxlength="200" placeholder="为这次创作起个名字" required autocomplete="off">
+      <fieldset class="mode-fieldset"><legend class="field-label">运行模式</legend><div class="mode-options">
+        <label class="mode-option"><input id="modeDemo" type="radio" name="mode" value="demo" checked><span><strong>预录演示 <span class="mode-label">DEMO</span></strong><small>脚本化示例 · 不调用真实模型</small></span></label>
+        <label class="mode-option"><input id="modeLive" type="radio" name="mode" value="live"><span><strong>真实创作 <span class="mode-label">LIVE</span></strong><small>由本地服务请求配置的模型</small></span></label>
+      </div></fieldset>
+      <p id="modeHelp" class="field-help">正在读取本地模型配置…</p>
+      <div class="json-field-heading"><label class="field-label" for="projectJson">项目设定 <span class="mono">JSON</span></label><button id="resetExample" class="text-button" type="button">恢复示例</button></div>
+      <textarea id="projectJson" class="json-editor" rows="13" spellcheck="false" aria-describedby="jsonHelp formError" required></textarea>
+      <p id="jsonHelp" class="field-help">可编辑完整项目 JSON；上方标题会同步写入 project.title。私有记忆保留在作者审计中，角色只接收授权输入。</p>
+      <div id="formError" class="form-error" role="alert" hidden></div>
+      <div class="dialog-footer"><span>建立后，可先单步观察一次调度。</span><button id="createRunButton" class="button button-primary" type="submit">建立运行<svg class="icon"><use href="#i-arrow"/></svg></button></div>
+    </form>
+  </dialog>
+</body>
+</html>

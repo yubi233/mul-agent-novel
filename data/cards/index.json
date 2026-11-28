@@ -1,0 +1,3319 @@
+{
+ "schema_version": "1.0",
+ "card_count": 167,
+ "note": "通用模式卡检索层。F=推进功能，M=因果机制；标签是检索面，不是技法 ID，也不构成质量裁定。",
+ "functions": {
+  "F1": {
+   "name": "目标赌注",
+   "definition": "建立、具体化或改变要达成的目标、失败后果、期限与必须行动的理由。"
+  },
+  "F2": {
+   "name": "阻力升级",
+   "definition": "使压力、对手层级、限制、风险或矛盾持续加码；不是所有卡有obstacle就自动命中。"
+  },
+  "F3": {
+   "name": "改变解题条件",
+   "definition": "改变信息、规则使用、能力配置、行动路径或胜利判据，使原局出现新的解法。"
+  },
+  "F4": {
+   "name": "关系势力",
+   "definition": "建立或重排信任、名分、联盟、统属、组织与势力位置；单纯声望增长不必命中。"
+  },
+  "F5": {
+   "name": "兑现代价",
+   "definition": "把蓄势、机缘或胜负结成可见收益、损失、清偿或不可逆状态。"
+  },
+  "F6": {
+   "name": "转场接续",
+   "definition": "将旧约、悬念、责任或既成事实传给下一事件、成长阶段、地图或卷；有后果不自动等于接续。"
+  }
+ },
+ "mechanisms": {
+  "M1": {
+   "name": "证据认知",
+   "definition": "以可观察证据、标尺、试验、推理或见证改变角色和公众的判断；不是任意反转。"
+  },
+  "M2": {
+   "name": "信息诱导",
+   "definition": "借隐瞒、伪装、选择性展示、错误预期或信号诱使目标分配注意、选择路线或自行入局。"
+  },
+  "M3": {
+   "name": "规则选择",
+   "definition": "用程序、资格、赌约、计分、处分、退出条件或明确判据约束选择与结算；区别于泛指力量设定。"
+  },
+  "M4": {
+   "name": "非对称瓶颈",
+   "definition": "利用可指明的属性克制、控制节点、专属能力、有限注意、供给或准备时间等不对称突破整体强弱比较。"
+  },
+  "M5": {
+   "name": "解锁风险",
+   "definition": "资源、传承、境界或力量的取得与解锁被条件、工序、反噬、失控或能力上限绑定。"
+  },
+  "M6": {
+   "name": "关系协作",
+   "definition": "信任、利益交换、情感抉择、契约或分工实际改变行动；也包含关系破裂与敌化，不专指友好合作。"
+  },
+  "M7": {
+   "name": "组织动员",
+   "definition": "把群体、网络、代理、兵力或组织资源招集、配置、统属或拆解成可执行的集体行动。"
+  },
+  "M8": {
+   "name": "支援责任",
+   "definition": "护持、救援、兜底、接替、供养或牺牲的责任及其边界改变当前局面，并保留受护者主体性。"
+  },
+  "M9": {
+   "name": "跨期接续",
+   "definition": "借旧诺、伏笔、期限、缺席、分期给付或身份长线，把不同事件阶段的因果明确接起来；不凭证据章跨度推断。"
+  }
+ },
+ "cards": [
+  {
+   "card_id": "P-001",
+   "name": "放话-反转精确配对",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "公开放话→隐藏实力反证→颜面与声望换位"
+  },
+  {
+   "card_id": "P-002",
+   "name": "一年反转的同对手二次战",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "旧情报寻仇→新实力击穿旧判断→旧辱清账新仇入账"
+  },
+  {
+   "card_id": "P-003",
+   "name": "观礼变刑场（公开处刑反转）",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "敌方集众立威→主角逐层破防→势力除名与权力真空"
+  },
+  {
+   "card_id": "P-004",
+   "name": "猎物变猎人的黑色幽默反转",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "敌方错估追杀→反被生擒→后台威胁失效并交赎金"
+  },
+  {
+   "card_id": "P-005",
+   "name": "长线血仇总清算战",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M4",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线",
+    "完整事件"
+   ],
+   "signature": "血仇持续回钩→新体系对抗敌方升级→旧创伤总清算"
+  },
+  {
+   "card_id": "P-006",
+   "name": "借刀杀人局（强敌代理绞杀）",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M7"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "主使借代理入规则场→主角斩代理→规则阻主使并升级真仇"
+  },
+  {
+   "card_id": "P-007",
+   "name": "废人误解的议价反转",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M6"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "废人误判→行动逐级验真→原施压者反付费雇佣"
+  },
+  {
+   "card_id": "P-008",
+   "name": "代打测敌阶梯：以最强盟友的必败托出主角救场位",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "盟友代打败北→敌方上限与招式显露→主角据此救场"
+  },
+  {
+   "card_id": "P-009",
+   "name": "以考验代惩罚的收服立威循环：不罚冒犯者，公开一战定主从",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "惩罚改为机会→公开实战压服→授职收编并定序"
+  },
+  {
+   "card_id": "P-010",
+   "name": "定期之约倒计时",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "拒绝私了→反立双向期限赌约→羞辱转成长引擎"
+  },
+  {
+   "card_id": "P-011",
+   "name": "标尺复测验真",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "异常成绩遭疑→原标尺复测与挑战验真→质疑者变见证人"
+  },
+  {
+   "card_id": "P-012",
+   "name": "无意达成·轻描淡写打击",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2"
+   ],
+   "scales": [
+    "局部操作"
+   ],
+   "signature": "对手炫耀进度→主角轻描淡写报已成→努力叙事被反向定价"
+  },
+  {
+   "card_id": "P-013",
+   "name": "胜后暴起的凶器夺证与规矩反勒索",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "败者暴起→夺器留证→以处罚资格谈判→宽恕换实物与人情"
+  },
+  {
+   "card_id": "P-014",
+   "name": "护短两段式：不代打的守护与对主谋的回敬战",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "不代打保自尊→同伴以代价赢尊重→主角另战主谋"
+  },
+  {
+   "card_id": "P-015",
+   "name": "杀气差立威：生死场本能对本土挑衅的瞬间反制",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M4"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "本土切磋试探→生死本能瞬间反制→点到即止完成重估"
+  },
+  {
+   "card_id": "P-016",
+   "name": "作弊竞赛的自曝式反击",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "暗假成绩压人→明假夸张自曝→权威归零而舆论分出真伪"
+  },
+  {
+   "card_id": "P-017",
+   "name": "行规决斗的平局转盟",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M6"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "明码赌斗打平→头领按体面止围→让利转盟"
+  },
+  {
+   "card_id": "P-018",
+   "name": "同台借势对局：环境军火库的双向调用",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "强方引灾消耗→弱方定向反引→杀局原样奉还"
+  },
+  {
+   "card_id": "P-019",
+   "name": "越级猎杀的分工链：我开甲，你收头",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "护法争取引导→主角开甲→盟友收头→互信升档"
+  },
+  {
+   "card_id": "P-020",
+   "name": "考场合法劫掠与冷面宣言",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "规则合法化抢夺→客气宣言即刻碾压兑现→全场秩序立定"
+  },
+  {
+   "card_id": "P-021",
+   "name": "低谷期的名头保卫战",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "旧敌情报正确却估值失真→战斗智慧翻盘→旧判词奉还"
+  },
+  {
+   "card_id": "P-022",
+   "name": "战利经济学：对挑衅者收税，对可用者免单",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M6"
+   ],
+   "scales": [
+    "局部操作",
+    "跨事件长线"
+   ],
+   "signature": "挑衅者付税→可用者免单→挑战风险定价与盟友复利"
+  },
+  {
+   "card_id": "P-023",
+   "name": "佯败诱杀链：假象布设与目标自投",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "真伤喂养败象→追兵确信猎物已败→逐环自投陷阱"
+  },
+  {
+   "card_id": "P-024",
+   "name": "登门倒计时的暗度陈仓：宣言期即工程期",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "公开行动日吸引注意→失踪期暗中施工→当众拒谈后工程显形"
+  },
+  {
+   "card_id": "P-025",
+   "name": "以饵逼战：用人质局剥夺对手的准备权",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "人质逼战禁准备→盟友消耗争时→内化底牌完成正面认证"
+  },
+  {
+   "card_id": "P-026",
+   "name": "底牌错位：预备的杀招永远用不到原定目标",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "预备杀招锁定宿敌→意外强敌逼耗→当前分胜负而未来欠一场"
+  },
+  {
+   "card_id": "P-027",
+   "name": "双饵反猎杀：放跑猎物钓救援",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M2",
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "放活饵传信→责任牵引救援入网→被低估者反转猎杀"
+  },
+  {
+   "card_id": "P-028",
+   "name": "挨打即施工：借敌方攻势的动静暗中布阵",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "敌攻波动掩盖施工→挨打时长成为工程进度→阵成翻盘"
+  },
+  {
+   "card_id": "P-029",
+   "name": "湮灭藏杀：以必败一击的余烬掩护致命一击",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "局部操作"
+   ],
+   "signature": "正面全力受阻→湮灭形成物理盲区→藏杀近距命中"
+  },
+  {
+   "card_id": "P-030",
+   "name": "双向下注的邀请局：来则瓮中捉鳖，不来则离间其盟",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M4",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "困盟友设真赌约→赴约中计或不来负义→专业拆局反证信任"
+  },
+  {
+   "card_id": "P-031",
+   "name": "双王见：宿敌首战的均势定格与决战预约",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "救人提前首战→互亮部分底牌仍均势→公开预约终局"
+  },
+  {
+   "card_id": "P-032",
+   "name": "结算窗口的镜像暗桩：抢跑锁窗与反注对轰",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M6",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "对手抢跑锁明路→双方摊暗桩反注→头名固定转正赛"
+  },
+  {
+   "card_id": "P-033",
+   "name": "宿敌决战的对称底牌阶梯：同型互应与半档压制",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M5",
+    "M6"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "敌亮越级牌→主角同型压半档→本质差别终结阶梯"
+  },
+  {
+   "card_id": "P-034",
+   "name": "嵌套渔翁的耐心锦标赛：多重重叠的收割者",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "两强争夺→多层渔翁等前层耗尽→深层收割后受追偿"
+  },
+  {
+   "card_id": "P-035",
+   "name": "速成掠夺的虚火崩塌：堆高的能力对积累的根基",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "掠夺堆高数字→真实积累正碰→虚火崩塌并正名路线"
+  },
+  {
+   "card_id": "P-036",
+   "name": "同归武器的外交杠杆：可置信的同归威胁",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4",
+    "M6"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "猎物亮可置信同归筹码→第三方恐受波及→反按强方上谈判桌"
+  },
+  {
+   "card_id": "P-037",
+   "name": "斩草除根的杀与保：放虎归山的清算决策",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "敌败仍有成长威胁→主角选择斩绝→靠山干预分出清算与后患"
+  },
+  {
+   "card_id": "P-038",
+   "name": "至高传承的魔噬陷阱：万众期待的复活即入侵",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M5",
+    "M7"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "真实诱惑聚强者→期待复活实为入侵→识破者主导被迫联合"
+  },
+  {
+   "card_id": "P-039",
+   "name": "人脉杠杆的借势压人：关系网的天平",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M2",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "真实人情支持平静姿态→敌方计算背后代价→压迫转避让暗算"
+  },
+  {
+   "card_id": "P-040",
+   "name": "分身诱敌·真身取要害",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "局部操作"
+   ],
+   "signature": "无战力分身制造多点可能→敌人分兵→真身取核心"
+  },
+  {
+   "card_id": "P-041",
+   "name": "排外者的拦截与权威背书式立威",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "排外挑衅→主角实证差距→内部权威责己方并认贵客"
+  },
+  {
+   "card_id": "P-042",
+   "name": "强者云集场域的地头蛇挑衅与当场立位",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "欺生者说满→瞬间惩戒显差距→东道主背书完成立位"
+  },
+  {
+   "card_id": "P-043",
+   "name": "受权立威的当众废掉",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "外强挑战新授权→命令式集体处置→谁强转为谁定规矩"
+  },
+  {
+   "card_id": "P-044",
+   "name": "庆典砸场与点名索人：清偿式立威",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "登门索人→加码破抵赖与后台→罪证自现完成救人与清偿"
+  },
+  {
+   "card_id": "P-045",
+   "name": "分工式断后：以一人为闸门换取持宝者脱离",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M4",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "目标先撤→断后控敌争时间→脱离后才亮真杀招"
+  },
+  {
+   "card_id": "P-046",
+   "name": "以属性克制抹平等级压制",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "等级压制逼绝境→最强项撞属性克制→威胁重新估值"
+  },
+  {
+   "card_id": "P-047",
+   "name": "绝境中的更高层级援军到位",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "层级加码压死己方→旧援高一层接场→解危同时提高责任"
+  },
+  {
+   "card_id": "P-048",
+   "name": "以专业实力当众碾压改写势力博弈",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "敌以专长垄断施压→主角同场超规格证明→盟友获发展空间"
+  },
+  {
+   "card_id": "P-049",
+   "name": "危机中的被迫旁观：强敌首秀与前史验证",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "强敌猎杀首秀→片段前史经目击验真→主角被点名启动倒计时"
+  },
+  {
+   "card_id": "P-050",
+   "name": "以拖延换取蓄力时间：用同伴或机动换出必杀一击",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "正面必败→同伴或机动买时间→必杀成形换局"
+  },
+  {
+   "card_id": "P-051",
+   "name": "以公开挑战的名誉绑架逼对手应战",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "私仇受身份制约→名誉规则绑架应战→反胜夺回规则主动"
+  },
+  {
+   "card_id": "P-052",
+   "name": "缺席期危机与最后一刻的层级跃升救场",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "缺席导致守方崩盘→新层级主角极限回归→个人成果变公共威慑"
+  },
+  {
+   "card_id": "P-053",
+   "name": "在对方主场当众打压帮腔者逼其主事者低头",
+   "axis": "conflict_facecycle",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "打掉帮腔颜面→强援挡主事者→敌方自给台阶完成正名"
+  },
+  {
+   "card_id": "P-054",
+   "name": "感应信物探宝链",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "信物异动→违背表面判断探索→验证稀缺资源"
+  },
+  {
+   "card_id": "P-055",
+   "name": "驱虎吞狼夺宝局",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "守护者难力敌→引强宗与其互耗→隐形第三方夺核心"
+  },
+  {
+   "card_id": "P-056",
+   "name": "大型墓府分层探索结构",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "分层守卫与竞争递增→不起眼处藏大机缘→核心陷阱兑现代价"
+  },
+  {
+   "card_id": "P-057",
+   "name": "空壳宝库与守墓人馈赠",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "求宝发现空壳→破镇引灾→补旧物换守墓托付"
+  },
+  {
+   "card_id": "P-058",
+   "name": "集钥神物：以多枚稀缺钥匙解锁弑神级宝物",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F2",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5",
+    "M6",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "常规只能困→隐秘持钥者补齐→神物一击与敌方弃子遁逃对冲"
+  },
+  {
+   "card_id": "P-059",
+   "name": "合擎一矢：多源神物合并的单发破甲杀招",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4",
+    "M5",
+    "M6"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "最强常规无效→内敛第三力合擎一矢→佯弱命中破甲"
+  },
+  {
+   "card_id": "P-060",
+   "name": "越级观战位的信息兑现",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "被困观战位→读出阵营层级节奏→隐形第三方据情报部署"
+  },
+  {
+   "card_id": "P-061",
+   "name": "猎场秘境：传说猎物即猎手",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "传闻聚众寻宝→征兆揭示食槽→猎物才是真猎手"
+  },
+  {
+   "card_id": "P-062",
+   "name": "机缘择主：至宝自投与镇物救场",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M5",
+    "M8"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "至宝自投似横财→噬主危机→旧镇物压制成长期隐患"
+  },
+  {
+   "card_id": "P-063",
+   "name": "超规格遗产的分期解锁",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "他人鉴为废物→独有钥匙发现高价值→实力闸门分期兑现"
+  },
+  {
+   "card_id": "P-064",
+   "name": "碾压级守关的取巧破：以点破面断控制",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "硬撼无望→挨打读控制结构→断中枢替代蛮力取胜"
+  },
+  {
+   "card_id": "P-065",
+   "name": "强敌互耗·渔翁窃宝",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "明处强敌吸走守备→暗处潜入取宝→凭速度逃离并结追杀"
+  },
+  {
+   "card_id": "P-066",
+   "name": "一击之约的入场筛选：隐世门槛与血统显形",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "已知底牌逐层无效→深层血统显形→考验者改判并有限投资"
+  },
+  {
+   "card_id": "P-067",
+   "name": "猎场的表靶与地库：异常缺席指向暗仓",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "应现强者缺席→推知目标护暗仓→暗取真宝触发锁定追杀"
+  },
+  {
+   "card_id": "P-068",
+   "name": "缺陷即通行证：以剧毒为掩护的取物委托",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "强者无法取物→弱者同源污染伪装→限时取物换解毒报酬"
+  },
+  {
+   "card_id": "P-069",
+   "name": "战利品的暗桩：至宝烙印与清除之战",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M5",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "战利内藏原主印→清除即敌方反扑→战败驱宝再被截回"
+  },
+  {
+   "card_id": "P-070",
+   "name": "双刃身份：继承者的特权与加试",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "身份给独占权→同源加倍考验→硬渡者获得淬炼认可"
+  },
+  {
+   "card_id": "P-071",
+   "name": "无人成功的钥匙神通：废宝定价与主角专属解锁",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "市场废宝难定价→常规修炼失败→既有双钥匙专属解锁"
+  },
+  {
+   "card_id": "P-072",
+   "name": "残图长线·集齐启遗泽",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F1",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "残图识别远期至宝→竞争集片→开启空间兼作炼化保险箱"
+  },
+  {
+   "card_id": "P-073",
+   "name": "宝物伪装：显眼诱饵与载体表层的真品",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "候选物诱众火并→观察判全假→消载体表层得残缺真品"
+  },
+  {
+   "card_id": "P-074",
+   "name": "以层次压制抹除敌方印记反夺其手段",
+   "axis": "fortune_treasure",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "敌把主角吞入王牌→更高层次抹其印→王牌易主反噬原主"
+  },
+  {
+   "card_id": "P-075",
+   "name": "换图三级跳",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F6"
+   ],
+   "mechanisms": [
+    "M4",
+    "M7",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "资源无市场→新图遭压价→自建渠道与迁移立项"
+  },
+  {
+   "card_id": "P-076",
+   "name": "战场夜禁规则与生存三件套",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "夜禁与凭证压迫→读懂规则→灾害转收割场"
+  },
+  {
+   "card_id": "P-077",
+   "name": "烧籍流放式转场",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "规则剥夺庇护→主角烧籍断连带→强援送出流亡新图"
+  },
+  {
+   "card_id": "P-078",
+   "name": "多钥封印式秘境入场",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M5"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "拍卖得钥→持钥成死亡标记→封印筛强留弱进入新图"
+  },
+  {
+   "card_id": "P-079",
+   "name": "借主入幕：以本地代理人坐王座的势力夺取",
+   "axis": "map_faction",
+   "functions": [
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "解旧主控制→本地伙伴登位→军认伙伴伙伴认主角"
+  },
+  {
+   "card_id": "P-080",
+   "name": "檄文召盟：以共同血仇为号召的复仇者联军与功成即散",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "檄文唤共同血仇→立威聚复仇联军→胜后主动散盟保道义"
+  },
+  {
+   "card_id": "P-081",
+   "name": "马甲供货·渐进揭穿",
+   "axis": "map_faction",
+   "functions": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "马甲供货建立势→细节引疑→盟友识破后分层保密"
+  },
+  {
+   "card_id": "P-082",
+   "name": "演势抬价陷阱：零成本撤手让对手吃下天价",
+   "axis": "map_faction",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "佯装必得诱跟价→对方越赔本线→撤手固定天价损失"
+  },
+  {
+   "card_id": "P-083",
+   "name": "基建竞赛的暗手绞杀与新人救场",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "供应人才双封锁→联合工程临崩→新人超常补段救局"
+  },
+  {
+   "card_id": "P-084",
+   "name": "代理战争的连根拔起",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M4",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "代理可推责袭击→借宿怨结盟拔根→幕后暗兵被迫显形"
+  },
+  {
+   "card_id": "P-085",
+   "name": "鸿门盟会：以离席者祭旗的威逼入盟",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F4"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "自愿盟会议程→离席者遭祭旗→吞并真意与阵营裂分公开"
+  },
+  {
+   "card_id": "P-086",
+   "name": "传闻放血引流：把人群变成免费前锋",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "放半真机缘消息→人潮免费探路消耗→暗中收割并面对后渔翁"
+  },
+  {
+   "card_id": "P-087",
+   "name": "招牌式立会：经营者与招牌分置",
+   "axis": "map_faction",
+   "functions": [
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M6",
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "经营者借强者名号→公道分配赢授权→招牌与管理分工建制"
+  },
+  {
+   "card_id": "P-088",
+   "name": "受迫者立帮",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "盘剥生成共同利益→战绩领袖号召→立帮争配额并受围剿"
+  },
+  {
+   "card_id": "P-089",
+   "name": "危机动员：坦诚败局与请战连锁",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F4"
+   ],
+   "mechanisms": [
+    "M7",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "庆祝日坦白败局→领袖担责开险地→老将请战带动全员"
+  },
+  {
+   "card_id": "P-090",
+   "name": "一言分赃的霸权与被压制者联盟",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "霸权点名分赃→受压者联合拦援→串联者单挑改规则"
+  },
+  {
+   "card_id": "P-091",
+   "name": "全域牵制网：每子一钉的完美计划与零容错",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "巨资织全域牵制网→各节点硬熬→漏算一子使零容错计划崩溃"
+  },
+  {
+   "card_id": "P-092",
+   "name": "困而不杀的收割场：竞争者即养料",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4",
+    "M5",
+    "M6"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "困者灵力成燃料→场外属性撕囚笼→收割局变对峙倒计时"
+  },
+  {
+   "card_id": "P-093",
+   "name": "不打不识：以冲突为面试的联盟缔结",
+   "axis": "map_faction",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M6"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "对峙交手验货→谈分数情报主导权→对手转临时盟友"
+  },
+  {
+   "card_id": "P-094",
+   "name": "禁术战场：以阵废灵的非对称对决",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "废灵规则制造不对称→钥匙成高价值节点→沉淀异力反破规则"
+  },
+  {
+   "card_id": "P-095",
+   "name": "拔牙行动：明示目标剪羽翼的削藩战",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4",
+    "M7",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线",
+    "完整事件"
+   ],
+   "signature": "公开拔牙名单→逐个重创爪牙→首领坐视导致忠诚流失"
+  },
+  {
+   "card_id": "P-096",
+   "name": "规则真空期的猎杀同盟：次强联盟对最强者的逐环清除",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "次强结暗盟→环境与假撤离偷袭外围→最强者孤核且同盟失民心"
+  },
+  {
+   "card_id": "P-097",
+   "name": "规则话术的中立伪装：程序正确的偏袒",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "择条引用伪中立→弱方无力反驳隐忍→规则成为后续反制方向"
+  },
+  {
+   "card_id": "P-098",
+   "name": "利益联盟的生命周期：号召与分赃",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "共同敌人聚盟→协作攻破目标→共同战利拆盟"
+  },
+  {
+   "card_id": "P-099",
+   "name": "供应链绞杀与破产收购",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "重礼封供应→截替代运输→违约断融资→破产收购"
+  },
+  {
+   "card_id": "P-100",
+   "name": "自创杀招的双源融合与降级放缩",
+   "axis": "power_system",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "互斥两源无解→灵魂维平衡自造共存→成招后降档常备"
+  },
+  {
+   "card_id": "P-101",
+   "name": "危机战三合一突破",
+   "axis": "power_system",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "越级杀招逼极限→隐藏储备潜能冲门→突破反杀后虚弱"
+  },
+  {
+   "card_id": "P-102",
+   "name": "自虐式特训蒙太奇",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "自虐式高危训练→痛苦资源双付→量化质变与副产物"
+  },
+  {
+   "card_id": "P-103",
+   "name": "新体系亮相三段式",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "未知奇物无说明→试错触发成功→超预期定级且留边界"
+  },
+  {
+   "card_id": "P-104",
+   "name": "技法等级对轰标尺",
+   "axis": "power_system",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4"
+   ],
+   "scales": [
+    "局部操作"
+   ],
+   "signature": "境界劣势→高等技法对轰抵消→以伤与标尺确认胜利"
+  },
+  {
+   "card_id": "P-105",
+   "name": "环境杀器收编",
+   "axis": "power_system",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "环境狂暴不可控→独有提纯封印→威胁转杀器"
+  },
+  {
+   "card_id": "P-106",
+   "name": "高危技法的前人失败史铺垫",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "前人失败立风险价→独有条件苦修→成功实战正名"
+  },
+  {
+   "card_id": "P-107",
+   "name": "巅峰对决的底牌阶梯换装",
+   "axis": "power_system",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "敌我阶梯换装→终极杀器制造必败→有限压箱牌清空翻盘"
+  },
+  {
+   "card_id": "P-108",
+   "name": "失败榜坐标法：用历史天才的数字给意志型修炼定价",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "天才失败数字压人→劣势辩护重定动力→痛苦反复补短板护所爱"
+  },
+  {
+   "card_id": "P-109",
+   "name": "奇物降服工序链",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "护体收容资格齐备→亲取本源反复控火→通络降服而追索仍在"
+  },
+  {
+   "card_id": "P-110",
+   "name": "致命隐患的一次性封印与倒计时延长",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "致命隐患无根治→一次封印承担反噬→换取寻解倒计时"
+  },
+  {
+   "card_id": "P-111",
+   "name": "晋阶触发的远程窥探：以旧印记确认囚地",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线",
+    "局部操作"
+   ],
+   "signature": "晋阶激活旧印→远程窥囚地受阻→新情报重启救援备战"
+  },
+  {
+   "card_id": "P-112",
+   "name": "残缺传承在关键门槛上恰好够用",
+   "axis": "power_system",
+   "functions": [
+    "F1",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "缺操作法门→笨法自备材料→残段末步引导→跨门仍欠完整版"
+  },
+  {
+   "card_id": "P-113",
+   "name": "暴涨机缘中的主动压制",
+   "axis": "power_system",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "暴涨诱惑暗含封顶→主动压回凝实→有限提升保远期道路"
+  },
+  {
+   "card_id": "P-114",
+   "name": "供养反哺家族升级",
+   "axis": "character_relations",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M5",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "狂暴资源卡长辈→主角提纯供养→长辈突破使家族攻守易势"
+  },
+  {
+   "card_id": "P-115",
+   "name": "陪伴者真身揭示",
+   "axis": "character_relations",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "陪伴者长期隐身→执念资源促蜕变→真身超预期重组队伍"
+  },
+  {
+   "card_id": "P-116",
+   "name": "握手测谎式同伴引入",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M9"
+   ],
+   "scales": [
+    "局部操作",
+    "跨事件长线"
+   ],
+   "signature": "偶然接触感到异常→表面普通与潜藏恐怖分离→危机挂起待验"
+  },
+  {
+   "card_id": "P-117",
+   "name": "敌营重逢的悬停处理",
+   "axis": "character_relations",
+   "functions": [
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M6",
+    "M9"
+   ],
+   "scales": [
+    "局部操作",
+    "跨事件长线"
+   ],
+   "signature": "熟人出现在敌营→战场封住解释→高情感悬念跨阶段"
+  },
+  {
+   "card_id": "P-118",
+   "name": "杀意与救命并存的纠缠开局",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M6",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "不可逆接触结杀意→救命维系关注→否定转成长誓愿"
+  },
+  {
+   "card_id": "P-119",
+   "name": "弱盟隐形后台式同行",
+   "axis": "character_relations",
+   "functions": [
+    "F2",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M6",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "弱同伴似累赘→护其血脉牵强后台→托孤信任与有限威慑"
+  },
+  {
+   "card_id": "P-120",
+   "name": "传承共渡定情：以命相托的试炼把竞争者写成守护者",
+   "axis": "character_relations",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M5",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "竞争互探→救命配对→守护共修→自主赠礼定关系"
+  },
+  {
+   "card_id": "P-121",
+   "name": "遗物寄魂·罪魁授业",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5",
+    "M6",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "遗物罪魁现身释衰退→债务谈判→受限授业开启成长"
+  },
+  {
+   "card_id": "P-122",
+   "name": "受诅咒体质同伴的无条件接纳",
+   "axis": "character_relations",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "制度羞耻逼自贬→主角无条件照旧接纳→同伴主动贡献独有能力"
+  },
+  {
+   "card_id": "P-123",
+   "name": "重礼聘强敌：以对方亟需之物换常驻护卫",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M4",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "强者不肯白当打手→独家疗伤折算机会成本→限期护卫合约"
+  },
+  {
+   "card_id": "P-124",
+   "name": "恋人负重并行线：各自扛着倒计时并肩",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "双方隐情倒计时→长辈施压设考核→压力反证彼此守护"
+  },
+  {
+   "card_id": "P-125",
+   "name": "超额护名：以名分为由的越界出手",
+   "axis": "character_relations",
+   "functions": [
+    "F2",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "被护者拒援→守护者以名分超额反击→外界重估与未允债务"
+  },
+  {
+   "card_id": "P-126",
+   "name": "导师的最后赠予：力量一次性交底与护道者退场",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "护道资源倒数→残力全赠并沉睡→受赠者失依赖且背救师债"
+  },
+  {
+   "card_id": "P-127",
+   "name": "假面握手：胜局落定即日的越级宣战",
+   "axis": "character_relations",
+   "functions": [
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M9"
+   ],
+   "scales": [
+    "局部操作",
+    "跨事件长线"
+   ],
+   "signature": "同辈失利→高层礼节试压→假面和平实为越级战书"
+  },
+  {
+   "card_id": "P-128",
+   "name": "体内囚徒的交易：利害账、承诺与决然的三段说服",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M6",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "共同利害仍缺信任→弃巨利护至亲证明信用→带合同换超阶助力"
+  },
+  {
+   "card_id": "P-129",
+   "name": "守护的分寸：清场不收官",
+   "axis": "character_relations",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "强者先清越界威胁→压阵不收官→弱者自己完成压力测试"
+  },
+  {
+   "card_id": "P-130",
+   "name": "导师缺席·遗泽独走",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "导师缺席留威慑真空→遗泽与隐瞒维持空城→独走成长承担救师"
+  },
+  {
+   "card_id": "P-131",
+   "name": "血脉守护者的应急降临：本命之物碎裂为引",
+   "axis": "character_relations",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "全域网封死明援→血脉信物召网外守护→限时解围后亲情责任升级"
+  },
+  {
+   "card_id": "P-132",
+   "name": "求而不得者的毁灭闭环：从心动到毁灭执念",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F2",
+    "F4"
+   ],
+   "mechanisms": [
+    "M6",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "理性不救错失倾慕→争赢失败与恐惧累加→求而不得转毁敌"
+  },
+  {
+   "card_id": "P-133",
+   "name": "恩情军的期权兑付：象征性索取与远期调用",
+   "axis": "character_relations",
+   "functions": [
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M6",
+    "M7",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "少取收益结恩→远期再付真价调用→恩情军集中兑付清账"
+  },
+  {
+   "card_id": "P-134",
+   "name": "领袖归来的清算与酬忠：叛者公审与忠者重赏",
+   "axis": "character_relations",
+   "functions": [
+    "F2",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "叛者新靠山自恃→公开碾压与规则挡保→酬忠完成新旧交接"
+  },
+  {
+   "card_id": "P-135",
+   "name": "贴身神秘者的真身揭晓：伏笔总回收与地位跃升",
+   "axis": "character_relations",
+   "functions": [
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M6",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "资源绑定神秘者→组织主宰拒交人→身份揭晓解释护持必然"
+  },
+  {
+   "card_id": "P-136",
+   "name": "伴侣家族的压迫式面试：威压试探与行动考题",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "威压试退→行动三次超预期→长辈从拆散改观望"
+  },
+  {
+   "card_id": "P-137",
+   "name": "旧识落难的援手与身份反差",
+   "axis": "character_relations",
+   "functions": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M6",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "旧识危亡→陌生强者一击救下→旧事认人确认成长"
+  },
+  {
+   "card_id": "P-138",
+   "name": "以不可替代的技艺置换封闭势力的独占资源",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4",
+    "M6"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "门规拒外传→不可替代专业筹码对冲急需→有口径破例并履约"
+  },
+  {
+   "card_id": "P-139",
+   "name": "沉眠者的苏醒：供养型兑付与权威重定位",
+   "axis": "character_relations",
+   "functions": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "主角反向供养耗身→沉眠者临界苏醒→受限权威归位且双向负债"
+  },
+  {
+   "card_id": "P-140",
+   "name": "仅存残躯的先辈以自身彻底消散换取后辈跨过门槛",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M5",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "完整事件",
+    "跨事件长线"
+   ],
+   "signature": "残躯等后辈→自毁夺同源资源灌注→后辈跨门先辈永失"
+  },
+  {
+   "card_id": "P-141",
+   "name": "赛事规则前置与赌注升级",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F2",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "赛前规则立名次→资源争端加产业赌注→底牌取胜重排家族"
+  },
+  {
+   "card_id": "P-142",
+   "name": "排行榜测试与包揽式打脸",
+   "axis": "tournament",
+   "functions": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "本地榜单垄断→外来团队包揽→席位与公共估值改写"
+  },
+  {
+   "card_id": "P-143",
+   "name": "三强连环爆冷结构",
+   "axis": "tournament",
+   "functions": [
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "先胜者立光环→下一场再爆冷→主角最终胜出重排位次"
+  },
+  {
+   "card_id": "P-144",
+   "name": "跨层爬塔竞速赛制",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "客观爬层竞争→压力私斗双阻→极限底牌跨天堑定归属"
+  },
+  {
+   "card_id": "P-145",
+   "name": "观战黑箱反转决胜",
+   "axis": "tournament",
+   "functions": [
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "战斗毁观测→热门先出误判→其倒地揭胜者反转"
+  },
+  {
+   "card_id": "P-146",
+   "name": "诱饵锦标：以传说奖品设网钓潜伏者",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F3",
+    "F4"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "稀缺奖品办赛→潜伏者主动汇聚→竞技表层下采敌情"
+  },
+  {
+   "card_id": "P-147",
+   "name": "不对等擂台的平局工程：拖平即胜的弱势方赛程设计",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "纸面必败→分配克制道具工程守平→暗局偷胜与压轴夺器保境"
+  },
+  {
+   "card_id": "P-148",
+   "name": "大结局伏笔总兑现：以人物关系为总线回收全书承诺",
+   "axis": "character_relations",
+   "functions": [
+    "F1",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M6",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "卷级终局",
+    "跨事件长线"
+   ],
+   "signature": "胜利揭献祭真意→寻回规则无解→违遗愿交信物→开路不交答案"
+  },
+  {
+   "card_id": "P-149",
+   "name": "赛事冒名者的三级侦破与投鼠忌器",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "异常引制度核查→闭门实证→冒名者用中立承诺反锁处置"
+  },
+  {
+   "card_id": "P-150",
+   "name": "老生下马威与新生的正名战",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "机构比较羞新→标杆转挑战目标→真战改新老资源位次"
+  },
+  {
+   "card_id": "P-151",
+   "name": "初来者的榜单破局",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "资源逼冲榜→食利者株连制造怯战论→现身反胜成新旗手"
+  },
+  {
+   "card_id": "P-152",
+   "name": "三招之约：以生存为胜利条件的降维决斗",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "实力差无胜机→约定生存判据→末招攻守换位取得有条件认可"
+  },
+  {
+   "card_id": "P-153",
+   "name": "传奇压哨回归：缺席焦虑与开幕引爆",
+   "axis": "tournament",
+   "functions": [
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "局部操作",
+    "完整事件"
+   ],
+   "signature": "关键强者因外战缺席→众人焦虑跌底→压哨归队且旧任务未清"
+  },
+  {
+   "card_id": "P-154",
+   "name": "新老霸主的交棒仪式：全力一拳的体面让位",
+   "axis": "tournament",
+   "functions": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M6",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "旧霸主邀全力一拳→真败确认差距→体面交棒另赴新场"
+  },
+  {
+   "card_id": "P-155",
+   "name": "公示榜单的猎杀倒挂：上榜即肥羊",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F2",
+    "F3"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M4"
+   ],
+   "scales": [
+    "局部操作",
+    "跨事件长线"
+   ],
+   "signature": "公示名次附定位→猎手反用榜作猎物表→冲榜猎榜隐身三分"
+  },
+  {
+   "card_id": "P-156",
+   "name": "核心缺席时的代役扛线：替补的加冕与主角的回归悬念",
+   "axis": "tournament",
+   "functions": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M6",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "核心缺席似团灭→规则允许替补过关→隐藏第二核保队留回归钩"
+  },
+  {
+   "card_id": "P-157",
+   "name": "代理战争的分级赌斗：布阵博弈与押宝点将",
+   "axis": "tournament",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "mechanisms": [
+    "M2",
+    "M3",
+    "M6",
+    "M7"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "势力战转分级赌斗→明牌劣势与真损失→押唯一暗牌翻总局"
+  },
+  {
+   "card_id": "P-158",
+   "name": "跳绝地反转（追杀绝境=机缘入口）",
+   "axis": "map_faction",
+   "functions": [
+    "F2",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M4",
+    "M5"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "追杀逼跳必死禁地→凶名隔绝追兵→同源机缘在真险中开启"
+  },
+  {
+   "card_id": "P-159",
+   "name": "失之东隅补偿节拍",
+   "axis": "map_faction",
+   "functions": [
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "关键资源失去→缺口迫寻隐藏替代→新体系接旧功能"
+  },
+  {
+   "card_id": "P-160",
+   "name": "选最弱的反常择席",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F3",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "局部操作",
+    "跨事件长线"
+   ],
+   "signature": "反常选择最弱→付资源地位劣势→埋藏底蕴与旧事待解"
+  },
+  {
+   "card_id": "P-161",
+   "name": "宗门任务三段式（出宗-护产-遇袭）",
+   "axis": "map_faction",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5"
+   ],
+   "mechanisms": [
+    "M4",
+    "M6",
+    "M7",
+    "M8"
+   ],
+   "scales": [
+    "完整事件"
+   ],
+   "signature": "任务出宗护资产→目标招两波敌→实力协作化危入账"
+  },
+  {
+   "card_id": "P-162",
+   "name": "卷末六拍收束序列",
+   "axis": "volume_structure",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "卷级终局"
+   ],
+   "signature": "发奖补军备→旧底牌暴走添缺口→警告定新目标并启程"
+  },
+  {
+   "card_id": "P-163",
+   "name": "秘境收束三段式：强制终止-归属考核-出口清算",
+   "axis": "volume_structure",
+   "functions": [
+    "F2",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M3",
+    "M4",
+    "M5",
+    "M9"
+   ],
+   "scales": [
+    "卷级终局",
+    "完整事件"
+   ],
+   "signature": "强者终止混战→规则考核夺归属→出口反猎清算并扬名"
+  },
+  {
+   "card_id": "P-164",
+   "name": "阶段终章的底牌总展演与悬置锚：清点即亮牌、定格即收卷",
+   "axis": "volume_structure",
+   "functions": [
+    "F2",
+    "F3",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M4",
+    "M9"
+   ],
+   "scales": [
+    "卷级终局"
+   ],
+   "signature": "分散底牌同场展演→高层逐项认证→喊杀招定格跨阶段结算"
+  },
+  {
+   "card_id": "P-165",
+   "name": "终局多线会战结构：清场蓄力-献祭反转-总攻长卷的三幕决战体",
+   "axis": "volume_structure",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ],
+   "mechanisms": [
+    "M2",
+    "M5",
+    "M7",
+    "M8",
+    "M9"
+   ],
+   "scales": [
+    "卷级终局"
+   ],
+   "signature": "外线清场总攻似胜→攻击资敌破屏障→献祭拖延全军灌注重启终局"
+  },
+  {
+   "card_id": "P-166",
+   "name": "缺席期的世界推进：误认死亡驱动的断代跳进与多线回填",
+   "axis": "volume_structure",
+   "functions": [
+    "F2",
+    "F4",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M2",
+    "M7",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "公众判死→亲友组织反派各自行动→回归前世界已换挡"
+  },
+  {
+   "card_id": "P-167",
+   "name": "蒙冤放逐开局与三层目标链",
+   "axis": "volume_structure",
+   "functions": [
+    "F1",
+    "F2",
+    "F3",
+    "F6"
+   ],
+   "mechanisms": [
+    "M1",
+    "M3",
+    "M9"
+   ],
+   "scales": [
+    "跨事件长线"
+   ],
+   "signature": "高资格低身份落差→本地正名→重夺资格履诺→追查放逐身世"
+  }
+ ]
+}

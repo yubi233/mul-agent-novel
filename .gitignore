@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+data/runs/
+workbench/data/runs/
+workbench/data/server.log
+workbench/data/server.pid
+node_modules/
