@@ -63,6 +63,32 @@ python3 tools/run_project.py --project project.json --out draft.md
 
 浏览器打开 `http://127.0.0.1:8765`，可逐 agent 看实际输入、原始响应、采用链。
 
+## 大纲回填与继续推演
+
+写完一个单元，把「实际写了什么」流回大纲，再据差异推下一单元——这是续写不跑偏的唯一机制：
+
+```bash
+python3 tools/outline.py fill --outline outline.json --run <run.json> --unit U1
+python3 tools/outline.py diff --outline outline.json
+python3 tools/outline.py next --outline outline.json --units 2
+```
+
+```
+outline.json ──推进演──> 单元卡 ──拆场景──> project.json
+     ↑                                          │
+     └── fill（回填） ←── 运行记录 ←── 工作台起草 ←┘
+              │
+              └── diff 找出 gaps + carried ──> next 推下一单元
+```
+
+**回填只记录，不改计划。** 计划层与回填层分开存，`fill` 不触碰 `units`（有测试钉住）。于是「当初打算写什么」和「实际写出什么」始终可比——`diff` 用 `✓ done` / `≠ drift` / `· missing` 标出每个单元的状态。
+
+偏差不是错误，是下一次推演的输入。最有价值的一条是 `open_threads`：**没落位的给定句就是没兑现的扣留**，`next` 会自动 `carried` 到下一个单元，逼你处理而不是假装忘了。
+
+`drift` 还能抓出：角色轮明显少于场景数推算（戏没榨干）、有正文但未复核（回流前须补复核）、复核退回。
+
+`next` 产出的只是空壳草案（goal / conflict / stake / carried），必须由你填。填的时候先读 gaps、carried 必须有着落、缺的设定进 `open_questions`。
+
 ## 13 次真实运行，都在里面
 
 `site/data/demos/` 是从工作台 `data/runs/` 导出的真实记录（预录 demo 已排除）：
@@ -90,6 +116,7 @@ data/cards/
   cards.json                       # 167 张通用模式卡
   index.json                       # F1–F6 / M1–M9 检索索引
 tools/
+  outline.py                       # 大纲：建立／回填／继续推演
   find_card.py                     # 模式卡检索
   sanitize_cards.py                # 内部卡库 → 通用卡库的脱敏转换器
   export_demos.py                  # 运行记录 → 静态回放数据
@@ -114,10 +141,12 @@ cd workbench && python3 tools/server_control.py ensure
 ## 测试
 
 ```bash
-cd workbench && python3 -m unittest discover -s tests    # 104 项
+cd workbench && python3 -m unittest discover -s tests    # 104 项（工作台）
+python3 -m unittest tests.test_outline                   # 14 项（大纲回填）
 ```
 
-覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、内心落位、文风层、两种协议、来源归因、服务端。
+工作台覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、内心落位、文风层、两种协议、来源归因、服务端。
+大纲覆盖：回填不改计划、给定句落位核验、偏差检出、扣留项继承、序号连续性、CLI 全链路。
 
 ## 如实边界
 
