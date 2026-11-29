@@ -112,10 +112,10 @@ cd workbench && python3 tools/server_control.py ensure
 ## 测试
 
 ```bash
-cd workbench && python3 -m unittest discover -s tests    # 79 项
+cd workbench && python3 -m unittest discover -s tests    # 98 项
 ```
 
-覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、来源归因、服务端。
+覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、内心落位、文风层、来源归因、服务端。
 
 ## 如实边界
 

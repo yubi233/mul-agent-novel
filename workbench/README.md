@@ -89,6 +89,29 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 
 主控不能直接改写角色台词或行为。`speech` 与 `action` 事件都必须与角色原产物逐字匹配（`behavior_author=controller` 的旧模式除外）；若候选有问题，拒绝并改写 `direction` 后重新调度。角色私下心理只有本人持续上下文可见；主控与独立复核为了审计可以读取。主写仅接收读者允许的事实与采用事件，不接收角色全部私卡；角色行为由角色本人写，主写只写过渡与环境。
 
+### 文风层（style_rules）
+
+文风由复核岗兼管，分工是**程序数、模型判**。默认空表＝关闭。
+
+```json
+"style_rules": {
+  "molds": [{"id": "W-01", "label": "解释冗余", "pattern": "要知道，", "per_1000": 0.5}],
+  "tics": [{"word": "这笔账", "label": "账本隐喻"}],
+  "scene_allow": ["凉粉", "过秤", "对账差事"]
+}
+```
+
+| 字段 | 作用 |
+|---|---|
+| `molds[].pattern` | 正则，程序只数命中 |
+| `molds[].per_1000` | 每千字配额；超了进 `over`，**只提示不阻断** |
+| `tics[].word` | 固定词面，命中即列出 |
+| `scene_allow` | 本单元自带词面：**同一句内**出现即豁免该句命中 |
+
+`scene_allow` 按句生效，不做全文距离匹配——否则一个高频自带词会把全篇同模命中一起扣掉。
+
+复核算完把机械佐证（`style_report`）放进它输入，要求逐处判 `keep`/`revise` 写进 `style_notes`。**`style_notes` 不进 `issues`、不影响 verdict、不占返修轮**——文风建议不该把一句台词逼成返修。只有严重到正文不能用，才走 `issues` 给 `revise`。
+
 ### 内心落位（thought）
 
 角色每轮会产出 `private_thought`。它默认只是本人的内部材料，但可以在判定有塑人／动机／推剧情价值时，被主控额外采用为一条 `thought` 事件，由主写写成「某某心想，……」这样的内心句——这是网文最常见的心理描写入口。
@@ -118,6 +141,7 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 - `actors[].name`：作者与本人使用的真实姓名。
 - `actors[].public_name`：向其他角色显示的可见称呼，避免姓名尚未揭露就从元数据泄漏。
 - `profile / private_memory`：只投放给本人的稳定资料。
+- `style_rules`：文风层的自登记句式模与指纹词；空表即关闭。
 - `thought_allow`：允许被写成内心句的角色 ID；缺省为全体，`[]` 关闭。
 - `pov`：视点人物 ID（可选，装配时标注，不强制限制谁能有内心）。
 - `facts[].known_by`：开场已知道此事实的角色。

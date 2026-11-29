@@ -309,6 +309,43 @@ def validate_project(data):
     floor = p.setdefault('min_dialogue_ratio', 0.0)
     if not isinstance(floor, (int, float)) or isinstance(floor, bool) or not 0 <= floor <= 1:
         raise ValidationError('min_dialogue_ratio 须为 0–1（0＝不设对白率下限）。')
+    # 文风层（可选）：用户自己登记的句式模与指纹词。空表＝关闭，不替使用者决定文体。
+    style = p.setdefault('style_rules', {})
+    if not isinstance(style, dict):
+        raise ValidationError('style_rules 必须是对象。')
+    molds = style.get('molds') or []
+    if not isinstance(molds, list) or len(molds) > 200:
+        raise ValidationError('style_rules.molds 必须是最多 200 项的数组。')
+    for m in molds:
+        if not isinstance(m, dict):
+            raise ValidationError('句式模必须是对象。')
+        for key in ('id', 'pattern'):
+            if not isinstance(m.get(key), str) or not m[key].strip():
+                raise ValidationError(f'句式模缺少 {key}。')
+        try:
+            re.compile(m['pattern'])
+        except re.error:
+            raise ValidationError(f"句式模 {m['id']} 的正则无效：{m['pattern']}") from None
+        m['label'] = text(m.get('label', ''), '句式模 label', 200)
+        per = m.get('per_1000')
+        if per is not None and (not isinstance(per, (int, float)) or isinstance(per, bool) or per < 0):
+            raise ValidationError(f'句式模 {m["id"]} 的 per_1000 须为非负数或留空。')
+    style['molds'] = molds
+    tics = style.get('tics') or []
+    if not isinstance(tics, list) or len(tics) > 200:
+        raise ValidationError('style_rules.tics 必须是最多 200 项的数组。')
+    for t in tics:
+        if not isinstance(t, dict) or not isinstance(t.get('word'), str) or not t['word'].strip():
+            raise ValidationError('指纹词必须有 word 字段。')
+        t['label'] = text(t.get('label', ''), '指纹词 label', 200)
+    style['tics'] = tics
+    # 本单元自带的词面白名单：对比基准上移到剧情单元，白名单内命中不算违规。
+    allow = style.get('scene_allow') or []
+    if not isinstance(allow, list) or any(not isinstance(a, str) for a in allow):
+        raise ValidationError('style_rules.scene_allow 必须是字符串数组。')
+    style['scene_allow'] = allow
+    p['style_rules'] = style
+
     author = p.setdefault('behavior_author', 'actor')
     if author not in {'actor', 'controller'}:
         raise ValidationError('behavior_author 须为 actor（角色本人写行为）或 controller（旧模式）。')
@@ -501,6 +538,8 @@ REVIEWER_SYSTEM = '''你是独立复核。输入含作者项目、已采用事�
 核实：thought 事件是否只来自获准角色（thought_allow）、是否逐字等于该角色 private_thought、正文是否给了明确归属（心想/心道）而不是写成对白或无归属旁白断言、是否被扩写成心理论述段或被并句、是否被当成已发生事实叙述；**未获准角色的内心不得出现在正文**；角色是否收到他人私密信息；台词是否来自本人原产物、后续是否接住；给定句是否逐字落位（少一句、改一字都算）；新事实有没有来源；实际伤势/时间/名字/先后是否一致；必需事件是否漏写；角色行为是否都来自已采用的 action 事件（角色本人写的 attempt；角色在 action 里接别人的戏、写别人的可见反应是允许的），主写有没有在 action 之外新增动作、反应、表情，有没有把 action 扩写成新动作，有没有替非视点角色写内心，direction 与 action 的结果约束是否一致，主写是否逐字保留了 action 与 speech（含标点、不增删字词）；设定交代岗供稿的事实、数值与直陈语气是否保留、是否拆织进对白或视点观察——不要求整段照搬，也不许夹带无来源新设定；动作与对白是否自然，是否被强迫按情绪指令表演。
 不要仅检查禁词，不因前一岗位自称合格就给通过。给出具体位置、原文与依据；拿不到必要依据时写问题，不能宣称验证通过。
 issues 最多 8 条，按严重度排序；summary 不超过 80 字；只列会改变采用结论的问题，同类问题合并成一条。
+输入含 style_report 时（用户登记了自己的句式模与指纹词）：它是机械命中数，不是判决。你要做的只是**判断每处命中该不该改**，写进 style_notes，**不要写进 issues**。判据是原文的老规矩：有情节依托、是案情或职业用语、是角色真实口吻＝保留；无依托的修辞借用、作者在「写文章」而不是推进事件＝改写。style_notes 不影响 verdict；只有文风问题严重到正文不能采用时，才按事实问题走 issues 并给 revise。
+只输出 JSON：{"verdict":"pass|revise","summary":"…","issues":[…],"style_notes":[{"target":"命中项 ID 或指纹词","hits":次数,"verdict":"keep|revise","reason":"为何保留或改写，要引原文"}]}；没有 style_report 时 style_notes 为 []。
 只输出 JSON：{"verdict":"pass|revise","summary":"给作者的简短结论","issues":[{"severity":"high|medium|low","location":"事件ID/任务ID/正文位置","evidence":"具体证据","reason":"问题","suggestion":"最小修订建议"}]}。
 这只是语义复核，不能宣称通过任何未运行的机器门禁。'''
 
@@ -512,6 +551,65 @@ def dialogue_ratio(text_value):
         return 0.0
     spoken = sum(len(re.sub(r'\s+', '', m)) for m in re.findall(r'“[^”]*”', text_value))
     return spoken / total
+
+
+def style_report(draft, rules):
+    """文风层的机械佐证：只数命中，不改判定。
+
+    句式模与指纹词都是用户自己登记的；scene_allow 是本单元自带的词面白名单，
+    白名单内的命中不计。返回的 over 只是提示——值不值得改由复核与作者判断，
+    所以它不进 verdict，也不占返修轮。
+    """
+    rules = rules or {}
+    text_value = draft or ''
+    total = len(re.sub(r'\s+', '', text_value))
+    per_k = (total / 1000) if total else 0.0
+    allow = [a for a in (rules.get('scene_allow') or []) if a]
+
+    # 按句切分：白名单只保护同一句内的命中，不做全文距离匹配
+    # （否则一个高频自带词会把全篇同模命中一起扣掉）。
+    def sentence_covering(hit):
+        start = 0
+        for sent in re.split(r'(?<=[。！？!?…])', text_value):
+            end = start + len(sent)
+            if start <= hit < end:
+                return sent
+            start = end
+        return ''
+
+    def allowed_at(hit):
+        sent = sentence_covering(hit)
+        return bool(sent) and any(word in sent for word in allow)
+
+    molds, over = [], []
+    for mold in rules.get('molds') or []:
+        try:
+            rx = re.compile(mold['pattern'])
+        except re.error:
+            continue
+        hits = [m.start() for m in rx.finditer(text_value)]
+        hits = [h for h in hits if not allowed_at(h)]
+        entry = {'id': mold.get('id', ''), 'label': mold.get('label', ''), 'hits': len(hits)}
+        cap = mold.get('per_1000')
+        if cap is not None:
+            entry['cap'] = round(cap * per_k, 2)
+            entry['over'] = len(hits) > entry['cap'] + 1e-9
+            if entry['over']:
+                over.append(f"{entry['id']} 命中 {len(hits)} 次，超配额 {entry['cap']}")
+        molds.append(entry)
+
+    tics = []
+    for tic in rules.get('tics') or []:
+        word = tic['word']
+        count = text_value.count(word)
+        if allow:
+            count = max(0, count - sum(1 for a in allow if word in a))
+        if count:
+            tics.append({'word': word, 'label': tic.get('label', ''), 'hits': count})
+
+    return {'enabled': bool(molds or tics), 'chars': total,
+            'sentences': len([x for x in re.split(r'[。！？!?…]+', text_value) if x.strip()]),
+            'molds': molds, 'tics': tics, 'over': over}
 
 
 def build_input(run, kind, actor_id=None):
@@ -564,6 +662,9 @@ def build_input(run, kind, actor_id=None):
                    'actual_tasks': [{'id': t['id'], 'kind': t['kind'],
                                      **({'input': t['input']} if t['kind'] != 'controller' else {}),
                                      'output': t['output']} for t in run['tasks'] if t['status'] == 'completed']}
+        report = style_report(run['draft'], run['project'].get('style_rules'))
+        if report['enabled']:
+            payload['style_report'] = report
         system = REVIEWER_SYSTEM
     return {'system': system, 'messages': [{'role': 'user', 'content': dump(payload)}]}
 
@@ -876,7 +977,7 @@ class Engine:
         run = {'id': rid, 'title': p['title'], 'mode': mode, 'status': 'idle', 'phase': 'controller',
                'created_at': now(), 'updated_at': now(), 'error': None, 'model': MODEL if mode == 'live' else 'demo-scripted',
                'endpoint': ENDPOINT, 'project': p, 'agents': agents, 'tasks': [], 'events': [], 'pending_candidate': None,
-               'draft': '', 'final_draft': '', 'review': None, 'revise_rounds': 0, 'revise_pending': False, 'notice': '预录演示，不调用模型。' if mode == 'demo' else '真实模型运行：每次请求与采用过程均留痕。',
+               'draft': '', 'final_draft': '', 'review': None, 'style_report': None, 'revise_rounds': 0, 'revise_pending': False, 'notice': '预录演示，不调用模型。' if mode == 'demo' else '真实模型运行：每次请求与采用过程均留痕。',
                'revision': 0, 'actor_memories': {a['id']: [] for a in p['actors']}, 'actor_turns': 0, 'staff_turns': 0,
                'next_actor_id': None, 'next_direction': '', 'focus_event_ids': [], 'blocked_budget': False, 'blocked_budget_kind': None,
                'preflight': preflight_project(p)}
@@ -1011,6 +1112,22 @@ class Engine:
                 text(value.get('summary', ''), '复核 summary', 8000)
                 if value['verdict'] == 'pass' and value['issues']:
                     raise ValidationError('复核仍列有问题，不能同时宣称 pass。')
+                notes = value.get('style_notes')
+                if notes is None:
+                    notes = []
+                if not isinstance(notes, list) or len(notes) > 40:
+                    raise ValidationError('style_notes 必须是最多 40 项的数组。')
+                cleaned = []
+                for note in notes:
+                    if not isinstance(note, dict):
+                        raise ValidationError('style_notes 每项必须是对象。')
+                    if note.get('verdict') not in {'keep', 'revise'}:
+                        raise ValidationError('style_notes 的 verdict 须为 keep 或 revise。')
+                    cleaned.append({'target': text(note.get('target', ''), 'style target', 200),
+                                    'hits': note.get('hits') if isinstance(note.get('hits'), int) else None,
+                                    'verdict': note['verdict'],
+                                    'reason': text(note.get('reason', ''), 'style reason', 2000)})
+                value['style_notes'] = cleaned
             with self.store.lock:
                 run = self.store.runs[rid]
                 task = run['tasks'][-1]
@@ -1088,6 +1205,7 @@ class Engine:
                               + (f'（提示：{run["dialogue_warning"]}）' if run.get('dialogue_warning') else ''))
         else:
             run['review'] = value
+            run['style_report'] = style_report(run['draft'], run['project'].get('style_rules'))
             floor = run['project'].get('min_dialogue_ratio', 0)
             ratio = dialogue_ratio(run['draft'])
             if value['verdict'] == 'pass' and floor and ratio < floor:
