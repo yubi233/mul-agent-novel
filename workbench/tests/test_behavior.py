@@ -43,7 +43,7 @@ class BehaviorTests(EngineCase):
         writer_call = next(call for call in fake.calls if call['kind'] == 'writer')
         writer_payload = json.loads(writer_call['payload']['messages'][0]['content'])
         self.assertIn(ACTION, [event['text'] for event in writer_payload['adopted_events']])
-        self.assertIn('角色行为不由你写', writer_call['payload']['system'])
+        self.assertIn('角色行为由角色本人写在 action 事件里', writer_call['payload']['system'])
 
     def test_controller_cannot_rewrite_actor_action(self):
         def rewrite(run):
@@ -120,8 +120,8 @@ class BehaviorTests(EngineCase):
         self.assertEqual(restored.store.get(run['id'])['project']['behavior_author'], 'controller')
 
     def test_prompts_encode_the_behavior_division(self):
-        self.assertIn('角色行为不由你写', engine.WRITER_SYSTEM)
-        self.assertIn('不得新增任何角色的动作', engine.WRITER_SYSTEM)
+        self.assertIn('角色行为由角色本人写在 action 事件里', engine.WRITER_SYSTEM)
+        self.assertIn('不允许的', engine.WRITER_SYSTEM)
         self.assertIn('action 事件必须逐字等于候选 attempt', engine.CONTROLLER_SYSTEM)
         self.assertIn('角色行为是否都来自已采用的 action 事件', engine.REVIEWER_SYSTEM)
         self.assertIn('your_beat', engine.ACTOR_SYSTEM)

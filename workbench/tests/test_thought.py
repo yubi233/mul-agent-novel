@@ -89,15 +89,35 @@ class ThoughtTests(EngineCase):
         self.assertEqual(final['status'], 'error')
         self.assertIn('不进入任何角色感知', final['error'])
 
-    def test_thought_requires_allowlist(self):
+    def test_nonempty_allowlist_restricts_to_listed_actors(self):
         config = project()
-        config['thought_allow'] = ['bob']   # ana 未获准写内心
+        config['thought_allow'] = ['bob']   # 非空名单＝只有 bob 能写，ana 不在
         steps = base_steps(lambda run: thought_adopt(run))
         app, run, fake = self.make_engine(steps, config=config)
         self.execute(app, run['id'], continuous=True)
         final = app.store.get(run['id'])
         self.assertEqual(final['status'], 'error')
-        self.assertIn('未获准写内心', final['error'])
+        self.assertIn('不在 thought_allow 名单内', final['error'])
+
+    def test_empty_allowlist_means_everyone_not_nobody(self):
+        """空名单＝全体可写。长批次里逐个预判谁会写内心必然误伤，故留总开关。"""
+        config = project()
+        config['thought_allow'] = []
+        steps = base_steps(thought_adopt)
+        app, run, fake = self.make_engine(steps, config=config)
+        final = self.execute(app, run['id'], continuous=True)
+        self.assertEqual(final['status'], 'completed')
+        self.assertEqual([e['kind'] for e in final['events']].count('thought'), 1)
+
+    def test_thought_enabled_false_closes_the_layer(self):
+        config = project()
+        config['thought_enabled'] = False
+        steps = base_steps(lambda run: thought_adopt(run))
+        app, run, fake = self.make_engine(steps, config=config)
+        self.execute(app, run['id'], continuous=True)
+        final = app.store.get(run['id'])
+        self.assertEqual(final['status'], 'error')
+        self.assertIn('已关闭内心落位', final['error'])
 
     def test_empty_private_thought_cannot_be_adopted(self):
         steps = [
@@ -114,12 +134,16 @@ class ThoughtTests(EngineCase):
         self.assertEqual(final['status'], 'error')
         self.assertIn('没有内心内容', final['error'])
 
-    def test_thought_allow_defaults_to_every_actor_and_can_be_disabled(self):
+    def test_defaults_enable_thought_for_everyone(self):
         p = engine.validate_project(project())
-        self.assertEqual(p['thought_allow'], ['ana', 'bob', 'cy'])
+        self.assertTrue(p['thought_enabled'])
+        self.assertEqual(p['thought_allow'], [], '空名单＝全体，不是关闭')
         raw = project()
-        raw['thought_allow'] = []
-        self.assertEqual(engine.validate_project(raw)['thought_allow'], [])
+        raw['thought_enabled'] = False
+        self.assertFalse(engine.validate_project(raw)['thought_enabled'])
+        named = project()
+        named['thought_allow'] = ['ana']
+        self.assertEqual(engine.validate_project(named)['thought_allow'], ['ana'])
 
     def test_pov_must_be_a_declared_actor(self):
         raw = project()

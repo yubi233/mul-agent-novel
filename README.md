@@ -69,6 +69,8 @@ python3 tools/run_project.py --project project.json --out draft.md
 
 | 运行 | 任务 | 字数 | 看什么 |
 |---|---|---|---|
+| **鹅城 · 一碗凉粉** | 69 | 10711 | **标准演示**：deepseek-v4.1-flash，34 角色轮 95 事件，对白 22% |
+| 一碗凉粉（首跑） | 35 | 1830 | 对照：收紧口径下只有 15 轮、对白 173 字 |
 | N02-B1 v11 | 34 | 2412 | 归因 80%，逐步点亮效果最好 |
 | N02-B2 | 66 | 6536 | 行为分工＋互相加戏，最大样本 |
 | B2–B4 连写 | 85 | 3666 | 三批一次跑通，40 个角色轮 |
@@ -112,10 +114,10 @@ cd workbench && python3 tools/server_control.py ensure
 ## 测试
 
 ```bash
-cd workbench && python3 -m unittest discover -s tests    # 98 项
+cd workbench && python3 -m unittest discover -s tests    # 104 项
 ```
 
-覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、内心落位、文风层、来源归因、服务端。
+覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、内心落位、文风层、两种协议、来源归因、服务端。
 
 ## 如实边界
 

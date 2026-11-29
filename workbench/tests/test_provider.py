@@ -248,3 +248,79 @@ class TimeoutConfigTests(unittest.TestCase):
                     engine.LiveProvider().complete(
                         'actor', {'system': 's', 'messages': [{'role': 'user', 'content': 'u'}]}, {})
             self.assertEqual(opening.call_args.kwargs['timeout'], 900.0)
+
+
+class OpenAIProtocolTests(unittest.TestCase):
+    """openai 协议：system 合进 messages、Bearer 鉴权、usage 归一。"""
+
+    def setUp(self):
+        self.key_patch = mock.patch.object(engine, 'read_key', return_value='test-key')
+        self.key_patch.start()
+        self.addCleanup(self.key_patch.stop)
+        self.gateway = ThreadingHTTPServer(('127.0.0.1', 0), GatewayHandler)
+        self.gateway.responses = deque()
+        self.gateway.requests = []
+        self.thread = threading.Thread(target=self.gateway.serve_forever,
+                                       kwargs={'poll_interval': 0.01}, daemon=True)
+        self.thread.start()
+        self.addCleanup(self._stop)
+        self.env = mock.patch.dict('os.environ', {'STORY_PROTOCOL': 'openai'})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.endpoint_patch = mock.patch.object(
+            engine, 'ENDPOINT', f'http://127.0.0.1:{self.gateway.server_port}/fake')
+        self.endpoint_patch.start()
+        self.addCleanup(self.endpoint_patch.stop)
+        p = mock.patch.object(engine, 'MODEL', 'deepseek/deepseek-v4.1-flash')
+        p.start()
+        self.addCleanup(p.stop)
+        self.payload = {'system': 'SYS', 'messages': [{'role': 'user', 'content': 'IN'}]}
+        self.provider = engine.LiveProvider()
+
+    def _stop(self):
+        self.gateway.shutdown()
+        self.gateway.server_close()
+        self.thread.join(2)
+
+    def chat(self, text='模型正文', finish='stop', usage=None):
+        return {'id': 'chatcmpl-1', 'model': 'deepseek-v4.1-flash',
+                'choices': [{'index': 0, 'finish_reason': finish,
+                             'message': {'role': 'assistant', 'content': text}}],
+                'usage': usage or {'prompt_tokens': 11, 'completion_tokens': 7}}
+
+    def enqueue(self, value, status=200):
+        self.gateway.responses.append((status, json.dumps(value).encode()))
+
+    def test_hits_chat_completions_with_system_message_and_bearer(self):
+        self.enqueue(self.chat())
+        result = self.provider.complete('actor', self.payload, {})
+        sent = self.gateway.requests[-1]
+        self.assertTrue(sent['path'].endswith('/v1/chat/completions'))
+        self.assertEqual(sent['body']['messages'][0], {'role': 'system', 'content': 'SYS'})
+        self.assertEqual(sent['body']['messages'][1], {'role': 'user', 'content': 'IN'})
+        self.assertEqual(sent['body']['model'], 'deepseek/deepseek-v4.1-flash')
+        self.assertEqual(result['raw_output'], '模型正文')
+
+    def test_usage_is_normalized_to_anthropic_field_names(self):
+        self.enqueue(self.chat(usage={'prompt_tokens': 100, 'completion_tokens': 42,
+                                      'prompt_tokens_details': {'cached_tokens': 60}}))
+        result = self.provider.complete('actor', self.payload, {})
+        self.assertEqual(result['usage']['input_tokens'], 100)
+        self.assertEqual(result['usage']['output_tokens'], 42)
+        self.assertEqual(result['usage']['cache_read_input_tokens'], 60)
+
+    def test_finish_reason_length_is_rejected(self):
+        self.enqueue(self.chat(finish='length'))
+        with self.assertRaises(engine.ModelError) as caught:
+            self.provider.complete('actor', self.payload, {})
+        self.assertIn('未正常结束', str(caught.exception))
+        self.assertEqual(caught.exception.response['raw_output'], '模型正文')
+
+    def test_empty_and_missing_choices_are_rejected(self):
+        for value in ({'choices': []},
+                      {'choices': [{'message': {'content': ' \n '}, 'finish_reason': 'stop'}]},
+                      {'choices': [{'message': {'content': None}, 'finish_reason': 'stop'}]}):
+            with self.subTest(value=value):
+                self.enqueue(value)
+                with self.assertRaises(engine.ModelError):
+                    self.provider.complete('actor', self.payload, {})

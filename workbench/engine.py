@@ -349,18 +349,21 @@ def validate_project(data):
     author = p.setdefault('behavior_author', 'actor')
     if author not in {'actor', 'controller'}:
         raise ValidationError('behavior_author 须为 actor（角色本人写行为）或 controller（旧模式）。')
-    # 视点人物与内心许可名单。thought_allow 缺省＝全体角色可写内心（网文惯例）；
-    # 显式给空数组＝关闭内心落位，回到只由主写写视点观察的旧行为。
+    # 内心开关与限制名单。
+    #   thought_enabled=false            → 完全关闭内心落位
+    #   thought_allow 缺省或空数组        → 全体角色都可写（网文惯例，也是默认）
+    #   thought_allow 给非空数组          → 只有这些人可写，其余角色的内心一律不落位
+    # 给空数组不再等于关闭：长批次里逐个预判谁会"值得写内心"必然误伤，
+    # 判断权交给主控与复核，作者只需要一个总开关。
     pov = p.get('pov')
     if pov is not None:
         if pov not in ids:
             raise ValidationError('pov 必须是项目内角色 ID。')
         p['pov'] = pov
+    enabled = p.get('thought_enabled')
+    p['thought_enabled'] = True if enabled is None else bool(enabled)
     allow = p.get('thought_allow')
-    if allow is None:
-        p['thought_allow'] = sorted(ids)
-    else:
-        p['thought_allow'] = require_ids(allow, ids, 'thought_allow')
+    p['thought_allow'] = [] if allow is None else require_ids(allow, ids, 'thought_allow')
     lines = p.setdefault('given_lines', [])
     if not isinstance(lines, list) or len(lines) > 120:
         raise ValidationError('given_lines 必须是最多 120 项的数组。')
@@ -482,11 +485,13 @@ ACTOR_SYSTEM = '''你是小说中一个角色，只根据收到的本人经历�
 你不承担场景规划、资料检索、审查或指标计算。不要替别人说话或决定行动结果。
 your_beat 是主控给你的本拍大致行为（意图＋结果约束，不是台词）；你按本人性子把它写成具体行为：做了什么、怎么做的、什么反应、什么表情或语气。可以接别人的戏、写别人的可见反应与动作（互相加戏），但不替别人说台词、不替别人做决定、不写别人的内心，不宣布超出 your_beat 约束的结局。your_beat 为空时按本人见闻自然回应。
 your_given_lines 是你的台词单，是作者写死的句子：时机一到必须原话一字不改说出口（放进 speech）；时机未到不得提前说或提及；时机已到就先落它，再考虑别的，绝不用俏皮话顶替。没有该字段则按本人见闻自然回应。
-自然回应眼前的原话或事件；可以说话、沉默或行动，长短由事情决定，不强制动作和内心。
+自然回应眼前的原话或事件；可以说话、沉默或行动。
+**发挥空间（重要）**：你是一个有完整立场和脾气的人，不是只会接一句短话的应答机。这一拍值得说几句就说几句：顶回去、追问、绕圈子施压、拿话堵人、把话说到对方脸上，都算正常发挥。对白不要压成三五个字的干句——同样是「拒绝」，说「不行」和说「你今天这话说得轻巧，我这几年的脸往哪儿搁」是两回事，后者才是活人在说话。动作与反应同理：写具体、写够，但不要为凑字数堆形容词。
+**额外剧情（允许且鼓励）**：你可以在不改变已定结果、不新增伤势/能力/私史的前提下，自己加合理的细节与波折——添一句质问、多绕一个弯、把气氛再顶一层、顺势带出一个自己的小动作或旧习惯。这些细节会成为正文的一部分，由复核确认是否采用。但不要替别人说话、不要替别人做决定、不要提前揭穿扣留项。
 不凭故事外的熟悉知识补足未知人物的姓名、计划或秘密；推测只能是本人推测。
 不用中文破折号（——）；需要停顿用逗号或句号。
 action 用第三人称写本人（如「他抬手」「那个人侧身」），不要用「我」；speech 用第一人称。
-必须等待别人回应时停止，不替对方完成接下来几轮。普通细节可表达，不能新设伤势、能力、私史、交易等事实。
+确实需要对方回应才能继续时，把话说完就停，不要替对方完成接下来几轮。普通细节可表达，不能新设伤势、能力、私史、交易等事实。
 只输出一个 JSON 对象，字段为 speech（本人说出口的原话，不加标签）、action（本人这一拍的行为正文：动作、反应、表情、语气，不是一句意图；对白放 speech，不写进 action）、private_thought（本人此刻真正的内心；可能被写进正文成为「心想」句，所以只写你确实会想的，不用来交代剧情或复述已知事实，短而具体）。三个字段均为字符串；无内容用空字符串，不为填栏目编写。'''
 
 STAFF_SYSTEM = '''你是设定交代岗。只负责把作者指派的规则、标尺、前因、经济与秩序事实写成可直接落位的交代正文。
@@ -507,15 +512,18 @@ CONTROLLER_SYSTEM = '''你是串行小说创作主控。payload 的 project 只�
 不要把台词判断变成世界真相。尤其不能用某人说“你骨裂了”创造伤势，不能因为台词写出就自动授权秘密。
 检查候选包含的事实，引用相关 fact_ids，遵守 known_by/share_with；fact_ids 只挂候选本人 known_by 的事实，场景背景事实不要挂到不知情角色的事件，不确定就留空；新伤势、私史、福利、能力、数值无依据就拒绝，不让下一角色读到。
 visible_to 只列实际能感知的角色 ID，不能包含不在场者。记忆与内心只是本人信念，不是世界事实。
-内心可落位：判定候选的 private_thought 对塑人、立动机或推剧情有用时，可额外采用一条 thought 事件（text 逐字等于候选 private_thought，visible_to 留空，谁都不感知，只供主写写成「心想」句）。三条门槛：一是只在情绪转折、价值判断、隐瞒或决断的当口用，寒暄与动作过程不写；二是不要每拍都写，全批大致不超过角色轮数的三分之一；三是它只是本人相信的事，写成内心可以，写成旁白断言世界事实不行。thought_allow 未列出该角色时不得采用。
+内心可落位：判定候选的 private_thought 对塑人、立动机或推剧情有用时，可额外采用一条 thought 事件（text 逐字等于候选 private_thought，visible_to 留空，谁都不感知，只供主写写成「心想」句）。三条门槛：一是只在情绪转折、价值判断、隐瞒或决断的当口用，寒暄与动作过程不写；二是不要每拍都写，全批大致不超过角色轮数的三分之一；三是它只是本人相信的事，写成内心可以，写成旁白断言世界事实不行。项目关闭内心（thought_enabled=false）时不得采用；thought_allow 非空时只对名单内角色可用。
 接受后可选择当前受影响角色，也可 write（本段互动自然完成）或 pause（事实冲突需要作者处理）。未知不能靠编造消除。
+**不要把 write 当省事**：只有当这条戏真的走完了（冲突有结果、该说的都说了、再排也是重复）才 write。预算还有余量时，优先继续调度——围观者的反应、对手的追问、当事人的第二次还击，都值得多一轮。一场有分量的戏写 20 轮正常，6–8 轮就收通常意味着没榨干。
 项目含设定交代岗（staff）时，规则、标尺、前因类交代需求可 dispatch 给它：next_actor_id 填职能岗 id，direction 可省略，focus_event_ids 可引用全部已采用事件。其候选只能整体采用为一条 observation 事件（visible_to 留空、text 逐字等于候选 content，不得改写或拆分）；交代稿不进入任何角色感知，只供主写落位。对白与行动仍由角色承担，交代岗只管直陈交代。payload 含 staff_turns 与 staff_budget，交代岗预算将尽时请直接 write 或 dispatch 角色。
 只输出 JSON：
 {"action":"dispatch|write|pause","next_actor_id":"角色ID或空字符串","direction":"给下一角色的本拍大致行为（一句话；只写意图与结果约束，不写台词、不写具体动作细节）","focus_event_ids":["已有事件ID"],"reason":"给作者看的简短调度依据，不含思维过程","adoption":null或{"candidate_id":"当前候选ID","verdict":"accept|reject","reason":"简短采用或拒绝说明","events":[{"kind":"speech|action|thought","text":"采用原话、角色行为正文或角色内心（thought 逐字等于 private_thought）","visible_to":["角色ID"]（thought 留空），"fact_ids":["F1"]}]}}
 有候选就必须处理它，没有候选 adoption 为 null。拒绝时 events 为空。收到无话/无动作的有效沉默可以接受空事件。reason 不投给角色。'''
 
 WRITER_SYSTEM = '''你是连续正文主写。把已采用的事件与对白组织为一段自然连贯的中文小说。
-角色行为不由你写：每个角色的动作、反应、表情都已由角色本人写在 action 事件里。你只写场景过渡、环境、时间、视角衔接和事件之间的连接；不得新增任何角色的动作、反应、表情，不得替角色表演，不得把 action 扩写成新的动作。视点人物的内心观察可以写，但只能基于已采用事件与获准事实，不得新造事实、不得替其他角色想。
+角色行为由角色本人写在 action 事件里，你要逐字保留。但你不是复读机：场景过渡、环境、时间、视角衔接、事件之间的连接由你负责，可以写足。
+**允许的扩写**：把 action 里已有的姿态、表情、距离写成连续画面；给群像写可见的普遍反应（人群退开、低声议论、没人接话）；写环境与声音推进气氛；写视点人物对已发生之事的内心观察。这些都是你的活，写具体、写够，不要只用一个短句带过。
+**不允许的**：给某个具体角色新增 action 里没有的动作或决定；替角色说话；把一句台词改写成多句；新造事实、伤势、能力、私史；替非视点角色写内心。
 只使用给定获准事实、采用原话和读者允许的内容。保留台词的语义、立场与言语效力，不新增角色回应、伤势、能力、私史或其他设定。不重复写发生过的动作。
 事件中的 speech 是角色说出口的原话：必须以引号作为对白落位，一字不改；不得改写成内心独白、转述或旁白，不得把两句并成一句。
 事件中的 action 是角色本人写的行为正文：逐字保留（含标点），不得增删字词、不得改写行为内容；只允许调整事件之间的顺序与段落切分。
@@ -523,7 +531,7 @@ WRITER_SYSTEM = '''你是连续正文主写。把已采用的事件与对白组�
 对白是主承载体：引号内字数占比向 25–40% 靠；叙述只做短句衔接，不铺陈动作与心理论述，不把交代写成连续旁白段落。对白占比由已采用 speech 决定，不得为凑比例新增台词。
 设定交代岗的 observation 供稿是场景信息，不是角色行为：你只能把它作为视点观察、算钱或过渡旁白落位，保留其事实与数值；不得改写成角色的新对白、新动作或新反应。若交代需要由角色说出，应由主控调度角色在 speech/action 事件里承担，不得由你代写。原稿句子不得整段照搬成旁白论述段。
 on_stage_actor_ids 只用于确认在场与称呼，不授权你为他们新增行为。需要角色反应时，用 action 事件里已有的反应，不新造。
-对白尽量由已采用的角色原话承载，你的叙述以短句白描衔接为主，不自行新造长段叙述与群像议论。
+对白由已采用的角色原话承载，不得新增台词。但叙述部分不要吝惜笔墨：环境、群像、时间推进、视点感受都可以写，只要不越界成"替角色表演"。一段好正文通常是动作与对白交织、叙述把它们串起来，而不是几条短句的拼贴。
 动作适量，对白驱动推进，不堆情绪生理反应，不为字数填充。人物名字只在读者获准事实/正文已揭露时使用；其他人使用可见称呼。不要暗中补齐尚未完成的互动，不让未解的怀疑凭空消失。
 只输出连续正文，不输出调度说明、JSON、审查报告或思维过程。'''
 
@@ -535,7 +543,7 @@ WRITER_REVISE_SYSTEM = '''你是连续正文主写（返修轮）。输入含上
 修订后仍只输出完整正文，不输出修订说明或问题清单。'''
 
 REVIEWER_SYSTEM = '''你是独立复核。输入含作者项目、已采用事件、角色实际请求与原产物、主控采用记录和最终正文。
-核实：thought 事件是否只来自获准角色（thought_allow）、是否逐字等于该角色 private_thought、正文是否给了明确归属（心想/心道）而不是写成对白或无归属旁白断言、是否被扩写成心理论述段或被并句、是否被当成已发生事实叙述；**未获准角色的内心不得出现在正文**；角色是否收到他人私密信息；台词是否来自本人原产物、后续是否接住；给定句是否逐字落位（少一句、改一字都算）；新事实有没有来源；实际伤势/时间/名字/先后是否一致；必需事件是否漏写；角色行为是否都来自已采用的 action 事件（角色本人写的 attempt；角色在 action 里接别人的戏、写别人的可见反应是允许的），主写有没有在 action 之外新增动作、反应、表情，有没有把 action 扩写成新动作，有没有替非视点角色写内心，direction 与 action 的结果约束是否一致，主写是否逐字保留了 action 与 speech（含标点、不增删字词）；设定交代岗供稿的事实、数值与直陈语气是否保留、是否拆织进对白或视点观察——不要求整段照搬，也不许夹带无来源新设定；动作与对白是否自然，是否被强迫按情绪指令表演。
+核实：thought 事件是否符合项目开关（thought_enabled 与 thought_allow）、是否逐字等于该角色 private_thought、正文是否给了明确归属（心想/心道）而不是写成对白或无归属旁白断言、是否被扩写成心理论述段或被并句、是否被当成已发生事实叙述；**项目关闭或名单外角色的内心不得出现在正文**；角色是否收到他人私密信息；台词是否来自本人原产物、后续是否接住；给定句是否逐字落位（少一句、改一字都算）；新事实有没有来源；实际伤势/时间/名字/先后是否一致；必需事件是否漏写；角色行为是否都来自已采用的 action 事件（角色本人写的 attempt；角色在 action 里接别人的戏、写别人的可见反应是允许的），主写有没有在 action 之外新增动作、反应、表情，有没有把 action 扩写成新动作，有没有替非视点角色写内心，direction 与 action 的结果约束是否一致，主写是否逐字保留了 action 与 speech（含标点、不增删字词）；设定交代岗供稿的事实、数值与直陈语气是否保留、是否拆织进对白或视点观察——不要求整段照搬，也不许夹带无来源新设定；动作与对白是否自然，是否被强迫按情绪指令表演。
 不要仅检查禁词，不因前一岗位自称合格就给通过。给出具体位置、原文与依据；拿不到必要依据时写问题，不能宣称验证通过。
 issues 最多 8 条，按严重度排序；summary 不超过 80 字；只列会改变采用结论的问题，同类问题合并成一条。
 输入含 style_report 时（用户登记了自己的句式模与指纹词）：它是机械命中数，不是判决。你要做的只是**判断每处命中该不该改**，写进 style_notes，**不要写进 issues**。判据是原文的老规矩：有情节依托、是案情或职业用语、是角色真实口吻＝保留；无依托的修辞借用、作者在「写文章」而不是推进事件＝改写。style_notes 不影响 verdict；只有文风问题严重到正文不能采用时，才按事实问题走 issues 并给 revise。
@@ -705,6 +713,11 @@ def read_key():
 
 
 class LiveProvider:
+    """两种协议：anthropic（/v1/messages）与 openai（/v1/chat/completions）。
+
+    STORY_PROTOCOL 显式指定，未设时按端点路径猜（含 /antigravity 视为 anthropic）。
+    """
+
     def complete(self, kind, payload, run):
         key = read_key()
         parsed = urlparse(ENDPOINT)
@@ -713,11 +726,27 @@ class LiveProvider:
         if parsed.hostname not in {'127.0.0.1', 'localhost', '::1'} and os.environ.get('STORY_ALLOW_REMOTE') != '1':
             raise ModelError('默认只允许本机模型网关；如要连远程服务，请显式设置 STORY_ALLOW_REMOTE=1。')
         budget = {'actor': 6000, 'controller': 8000, 'writer': 30000, 'reviewer': 16000, 'staff': 4000, 'segmenter': 30000}[kind]
-        body = {'model': MODEL, 'max_tokens': budget, 'system': payload['system'], 'messages': payload['messages']}
-        headers = {'content-type': 'application/json', 'anthropic-version': '2023-06-01'}
-        if key:
-            headers['x-api-key'] = key
-        req = request.Request(ENDPOINT + '/v1/messages', data=json.dumps(body, ensure_ascii=False).encode(),
+        # 默认 anthropic（向后兼容）；只有显式设 openai 才走 chat/completions。
+        protocol = os.environ.get('STORY_PROTOCOL', '').strip().lower()
+        if protocol not in {'anthropic', 'openai'}:
+            protocol = 'anthropic'
+
+        if protocol == 'anthropic':
+            url = ENDPOINT + '/v1/messages'
+            body = {'model': MODEL, 'max_tokens': budget, 'system': payload['system'],
+                    'messages': payload['messages']}
+            headers = {'content-type': 'application/json', 'anthropic-version': '2023-06-01'}
+            if key:
+                headers['x-api-key'] = key
+        else:
+            url = ENDPOINT + '/v1/chat/completions'
+            msgs = [{'role': 'system', 'content': payload['system']}, *payload['messages']]
+            body = {'model': MODEL, 'max_tokens': budget, 'messages': msgs}
+            headers = {'content-type': 'application/json'}
+            if key:
+                headers['authorization'] = 'Bearer ' + key
+
+        req = request.Request(url, data=json.dumps(body, ensure_ascii=False).encode(),
                               headers=headers, method='POST')
         try:
             with request.urlopen(req, timeout=TIMEOUT) as response:
@@ -727,25 +756,57 @@ class LiveProvider:
             data = json.loads(raw)
         except error.HTTPError as exc:
             code = exc.code
-            exc.close()
+            exc.close()   # 不读取、不回传上游正文，避免把网关内容带进异常
             raise ModelError(f'模型网关 HTTP {code}；未自动重试。可检查路由后单步重试。') from None
         except (error.URLError, TimeoutError, OSError):
             raise ModelError('模型请求连接失败或超时；执行状态可能不确定，未自动重试。') from None
         except ValueError:
             raise ModelError('模型网关返回了无效 JSON；未采用。') from None
-        if not isinstance(data, dict) or not isinstance(data.get('content'), list):
-            raise ModelError('模型网关返回了无效响应结构；未采用。')
-        content = data['content']
-        if any(not isinstance(c, dict) or (c.get('type') == 'text' and not isinstance(c.get('text'), str)) for c in content):
-            raise ModelError('模型网关文本块格式无效；未采用。')
-        output = ''.join(c['text'] for c in content if c.get('type') == 'text')
+
+        if protocol == 'anthropic':
+            output, stop, usage, rid = self._read_anthropic(data)
+        else:
+            output, stop, usage, rid = self._read_openai(data)
+
         result = {'raw_output': output, 'model': data.get('model', MODEL), 'requested_model': MODEL,
-                  'stop_reason': data.get('stop_reason'), 'usage': data.get('usage', {}) if isinstance(data.get('usage', {}), dict) else {}, 'response_id': data.get('id')}
-        if result['stop_reason'] != 'end_turn':
-            raise ModelError(f'模型未正常结束（{result["stop_reason"] or "缺少结束标记"}）；候选未采用。', result)
+                  'stop_reason': stop, 'usage': usage, 'response_id': rid}
+        if stop != 'end_turn':
+            raise ModelError(f'模型未正常结束（{stop or "缺少结束标记"}）；候选未采用。', result)
         if not output.strip():
             raise ModelError('模型返回空文本；未采用。', result)
         return result
+
+    @staticmethod
+    def _read_anthropic(data):
+        if not isinstance(data, dict) or not isinstance(data.get('content'), list):
+            raise ModelError('模型网关返回了无效响应结构；未采用。')
+        content = data['content']
+        if any(not isinstance(c, dict) or (c.get('type') == 'text' and not isinstance(c.get('text'), str))
+               for c in content):
+            raise ModelError('模型网关文本块格式无效；未采用。')
+        output = ''.join(c['text'] for c in content if c.get('type') == 'text')
+        usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
+        return output, data.get('stop_reason'), usage, data.get('id')
+
+    @staticmethod
+    def _read_openai(data):
+        if not isinstance(data, dict) or not isinstance(data.get('choices'), list) or not data['choices']:
+            raise ModelError('模型网关返回了无效响应结构；未采用。')
+        choice = data['choices'][0]
+        if not isinstance(choice, dict) or not isinstance(choice.get('message'), dict):
+            raise ModelError('模型网关返回了无效响应结构；未采用。')
+        output = choice['message'].get('content') or ''
+        if not isinstance(output, str):
+            raise ModelError('模型网关文本块格式无效；未采用。')
+        raw_usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
+        # 归一成与 anthropic 相同的字段名，下游统计与费用表不变。
+        usage = {'input_tokens': raw_usage.get('prompt_tokens'),
+                 'output_tokens': raw_usage.get('completion_tokens')}
+        if raw_usage.get('prompt_tokens_details', {}).get('cached_tokens'):
+            usage['cache_read_input_tokens'] = raw_usage['prompt_tokens_details']['cached_tokens']
+        reason = choice.get('finish_reason')
+        stop = 'end_turn' if reason in (None, 'stop') else reason
+        return output, stop, usage, data.get('id')
 
 
 class DemoProvider:
@@ -916,8 +977,12 @@ def validate_controller(run, obj):
                         raise ValidationError('主控不得改写角色内心；thought 必须逐字等于角色 private_thought。')
                     if e['visible_to']:
                         raise ValidationError('内心事件不进入任何角色感知，visible_to 须为空。')
-                    if candidate['actor_id'] not in run['project'].get('thought_allow', []):
-                        raise ValidationError('该角色未获准写内心；请拒绝候选或调整 thought_allow。')
+                    proj = run['project']
+                    if not proj.get('thought_enabled', True):
+                        raise ValidationError('本项目已关闭内心落位（thought_enabled=false）；请拒绝候选或改项目设置。')
+                    allow_list = proj.get('thought_allow') or []
+                    if allow_list and candidate['actor_id'] not in allow_list:
+                        raise ValidationError('该角色不在 thought_allow 名单内；请拒绝候选或调整名单。')
                     check_fact_permissions(p, e)
                     continue
                 if candidate['actor_id'] not in e['visible_to']:

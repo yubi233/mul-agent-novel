@@ -200,3 +200,14 @@ python3 tools/live_check.py        # 真实网关联调（会产生计费调用�
 
 本地长期使用时，在终端保持服务进程运行。暂停服务不删除历史记录。
 
+
+### 协议：anthropic 与 openai
+
+`STORY_PROTOCOL` 选协议，默认 `anthropic`：
+
+| 值 | 端点 | 鉴权 |
+|---|---|---|
+| `anthropic`（默认） | `{STORY_ENDPOINT}/v1/messages` | `x-api-key` |
+| `openai` | `{STORY_ENDPOINT}/v1/chat/completions` | `Authorization: Bearer` |
+
+openai 模式下 `system` 会作为第一条 `role: system` 消息发出，响应的 `prompt_tokens` / `completion_tokens` 归一成 `input_tokens` / `output_tokens`，费用表不用改。

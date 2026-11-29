@@ -327,10 +327,10 @@ function play() {
   S.playing = true;
   $('#btn-play').textContent = '❚❚ 暂停';
   const base = +$('#speed').value;
-  // 长批次按总时长自适应：目标整段 4–7 分钟，单步不短于 base 的 45%，
-  // 免得 60+ 步的样本要放十分钟，也免得短样本被拉得太慢。
+  // 长批次按总时长自适应：目标整段 3–4 分钟，单步不短于 base 的 25%。
+  // 5 秒档用于 30 步上下的样本；60+ 步会自动提速，免得一次回放拖到六分钟。
   const n = Math.max(1, S.demo.tasks.length - 1);
-  const speed = Math.max(Math.round(base * 0.45), Math.min(base, Math.round(330000 / n)));
+  const speed = Math.max(Math.round(base * 0.25), Math.min(base, Math.round(200000 / n)));
   const tick = () => {
     if (!S.playing) return;
     if (S.cursor >= S.demo.tasks.length - 1) { stop(); return; }
