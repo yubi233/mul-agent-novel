@@ -326,7 +326,11 @@ function play() {
   if (S.cursor >= S.demo.tasks.length - 1) seek(-1);
   S.playing = true;
   $('#btn-play').textContent = '❚❚ 暂停';
-  const speed = +$('#speed').value;
+  const base = +$('#speed').value;
+  // 长批次按总时长自适应：目标整段 4–7 分钟，单步不短于 base 的 45%，
+  // 免得 60+ 步的样本要放十分钟，也免得短样本被拉得太慢。
+  const n = Math.max(1, S.demo.tasks.length - 1);
+  const speed = Math.max(Math.round(base * 0.45), Math.min(base, Math.round(330000 / n)));
   const tick = () => {
     if (!S.playing) return;
     if (S.cursor >= S.demo.tasks.length - 1) { stop(); return; }
