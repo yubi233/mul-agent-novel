@@ -1,236 +1,286 @@
 #!/usr/bin/env python3
-"""把工作台的真实运行记录导出成静态回放数据（供 GitHub Pages 使用）。
+"""Export an allowlisted public replay, not a copy of the private run log.
 
-只导出可公开的机制层：agent 名册、任务时序、采用事件、正文与复核结论。
-不导出凭据、端点密钥、私有内心候选（`private_thought` 只保留是否非空）。
+    python3 tools/export_demos.py --runs workbench/data/runs --out site/data/demos
 
-用法：
-    python3 tools/export_demos.py --runs <原 data/runs 目录> --out site/data/demos
+Use --legacy to reuse sanitized historical metadata when the original runs are
+not available. This input can never authorize publication of manuscript text.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
+import sys
+from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
-# 人工挑选：完成态、有正文、覆盖不同配置（行为分工 / 设定交代岗 / 连写 / 分段岗）
+ROOT = Path(__file__).resolve().parents[1]
+# Running `python3 tools/export_demos.py` otherwise starts with tools/ on sys.path.
+if __package__ in (None, ''):
+    sys.path.insert(0, str(ROOT))
+from workbench.approval import approved_artifact
+
+SCHEMA_VERSION = 2
+# Full run IDs and reviewed display labels. Add a record here deliberately;
+# a successful review makes a draft deliverable, not automatically public.
 PICK = {
-    '9244fb15': ('鹅城 · 一碗凉粉（标准演示）', 'deepseek-v4.1-flash：5 角色 + 街面交代岗，34 角色轮 95 事件；放开发挥空间后对白涨 12 倍，成稿 1 万余字'),
-    '68998d41': ('鹅城 · 一碗凉粉（首跑·收紧版）', '早期收紧口径的对照：15 角色轮，1830 字，对白仅 173 字'),
-    '8779c7ac': ('火影试验场 · N02-B2', '行为分工＋互相加戏；66 任务；6536 字；对白 13.9%'),
-    'ae7005ed': ('火影试验场 · N02-B1 (v11)', '质量优先不压缩；34 任务；对白 22.4%'),
-    'b33c3bd6': ('火影试验场 · N02-B1 (v10)', '行为分工首测；主控 direction→角色 action 逐字采用'),
-    'ec385c62': ('火影试验场 · N02-B1 (v9)', '对白率闸门；fail-safe 分段；1956 字'),
-    '739312df': ('火影试验场 · N02-B1 (v8)', '主动触发词；7/7 给定句逐字；final 1822 字'),
-    'daaaeb84': ('火影试验场 · N02-B1 (v3)', '设定交代岗首次 live；1619 字'),
-    '9386222e': ('火影试验场 · N02-B1 (v6)', '给定句投影＋返修轮；1848→5349 字'),
-    'fb3fa1bf': ('火影试验场 · N02-B1 (v4)', '机灵额度首测；字数 +77%'),
-    'bc086c6c': ('火影试验场 · N02-B1 (v2)', '复返修；主写代写问题暴露'),
-    '5aa5d39d': ('斗罗奶龙 · B2–B4 连写', '三批连写一次跑通；85 任务 40 角色轮；3666 字'),
-    '34555160': ('斗罗奶龙 · B1', '设定交代岗＋给定句预置；1176 字'),
-    '9dfb77d9': ('斗罗奶龙 · B1 (v2)', '给定句预置为 initial_events；5 任务'),
-    '313f57f5': ('接口联调 · 串行交接', '最小可运行链路；7 任务验证网关'),
+    '313f57f578a3403d954039557e6175c3': '接口联调 · 串行交接',
+    '345551600b544001b1535ae08aca723f': '斗罗奶龙 · B1',
+    '5aa5d39df0f144b5a01b4e8eae36986d': '斗罗奶龙 · B2–B4 连写',
+    '68998d41e0d9474eb2cdfee52f32febd': '鹅城 · 一碗凉粉（首跑）',
+    '739312df6cb046aab669295aeacf7928': '火影试验场 · N02-B1 (v8)',
+    '8779c7aca02c40398d7771a3647a4311': '火影试验场 · N02-B2',
+    '9244fb15176c453c963192d46aa8c0fd': '鹅城 · 一碗凉粉（失败记录）',
+    '9386222ed95745258e2d987020e3cbb3': '火影试验场 · N02-B1 (v6)',
+    '9dfb77d950f04cc2989d30dd98a04f58': '斗罗奶龙 · B1 (v2)',
+    'ae7005edf80c40c09e2c9b5f8e79c94f': '火影试验场 · N02-B1 (v11)',
+    'b33c3bd63f84471893d0d112291039c3': '火影试验场 · N02-B1 (v10)',
+    'bc086c6cc9ce43ae91d678dd2f78dbde': '火影试验场 · N02-B1 (v2)',
+    'daaaeb84c55c4693b8c59a56cf41440d': '火影试验场 · N02-B1 (v3)',
+    'ec385c6254db4c01b69e0e2ae0900fab': '火影试验场 · N02-B1 (v9)',
+    'fb3fa1bfa41545bfaab67d68eb224c3e': '火影试验场 · N02-B1 (v4)',
 }
-
+FAILURE_ID = '9244fb15176c453c963192d46aa8c0fd'
+# Pin to the original failed record, never to a subsequently hand-edited copy.
+FAILURE_SHA256 = '5a327c0c48ed4d703c585ffa779305a6c7d25734deba2f9991e4425adfeca3cd'
 FANFIC_NOTE = {
-    '鹅城': '同人二创（《让子弹飞》同人），仅作技术演示，非商业用途。',
-    '火影试验场': '同人二创（火影忍者同人），仅作技术演示，非商业用途。',
-    '斗罗奶龙': '同人二创（斗罗大陆同人），仅作技术演示，非商业用途。',
-    '接口联调': '合成测试用例，不涉及任何原作。',
+    '鹅城': '《让子弹飞》同人演示，非商业用途。',
+    '火影试验场': '火影忍者同人演示，非商业用途。',
+    '斗罗奶龙': '斗罗大陆同人演示，非商业用途。',
+    '接口联调': '合成测试用例，不涉及原作。',
 }
+AGENT_NAMES = {
+    'controller': '主控', 'writer': '主写', 'reviewer': '复核', 'segmenter': '分段', 'expo': '设定交代',
+    'a': '甲', 'b': '乙', 'dazna': '达兹纳', 'haku': '白', 'huwan': '胡万', 'kakashi': '旗木卡卡西',
+    'killer': '灰短褂', 'liuzi': '小六子', 'naruto': '漩涡鸣人', 'oni': '鬼兄弟', 'sakura': '春野樱',
+    'sasuke': '宇智波佐助', 'sun': '孙守义', 'thugs': '卡多的打手', 'tuoba': '拓跋坤', 'wu': '武智冲',
+    'xiaoli': '小李', 'xiaozhou': '小周', 'zabuza': '桃地再不斩', 'zhang': '张麻子', 'zhu': '朱竹清',
+}
+MODELS = ('gemini-3.8-flash', 'deepseek/deepseek-v4.1-flash', 'deepseek-v4.1-flash')
+RUN_STATES = ('idle', 'running', 'paused', 'cancelled', 'error', 'rejected', 'completed')
+TASK_STATES = ('running', 'completed', 'cancelled', 'error', 'superseded')
+TASK_KINDS = ('controller', 'actor', 'staff', 'writer', 'reviewer', 'segmenter')
+STOP_REASONS = ('end_turn', 'stop', 'max_tokens', 'length', 'stop_sequence', 'tool_use', 'tool_calls')
+ROLES = ('串行调度', '角色', '设定交代', '连续成文', '独立检查', '段落整理')
+TIME_RE = r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})'
+ID_RE = {'task': r'T[0-9]{3,9}', 'event': r'E[0-9]{3,9}', 'draft': r'D[0-9]{1,9}'}
 
 
-SYSTEMS = {}   # text -> ref
-SYSTEM_REFS = {}  # ref -> text
+def one_of(value, values):
+    return value if isinstance(value, str) and value in values else None
 
 
-def system_ref(text):
-    """系统指令按内容去重：几十个任务共用同一岗位指令，只存一份。"""
-    if not text:
+def matched(value, pattern):
+    return value if isinstance(value, str) and re.fullmatch(pattern, value, flags=re.ASCII) else None
+
+
+def number(value):
+    return value if type(value) is int and 0 <= value <= 2**53 - 1 else None
+
+
+def rows(value):
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def timestamp(value):
+    if matched(value, TIME_RE):
+        try:
+            return datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(timezone.utc)
+        except (OverflowError, ValueError):
+            pass
+    return datetime.min.replace(tzinfo=timezone.utc)
+
+
+def public_time(value):
+    return value if timestamp(value).year > 1 else None
+
+
+def public_agents(agents):
+    """Use reviewed names only; unseen roles/actors never publish arbitrary labels."""
+    roster, alias = [], {}
+    for agent in agents:
+        aid = agent.get('id')
+        if not isinstance(aid, str) or aid in alias:
+            continue
+        key = aid if aid in AGENT_NAMES else f'agent-{len(roster) + 1}'
+        alias[aid] = key
+        roster.append({'id': key, 'name': AGENT_NAMES.get(key, f'岗位 {len(roster) + 1}'),
+                       'role': one_of(agent.get('role'), ROLES)})
+    return roster, alias
+
+
+def public_task(task, alias):
+    aid = task.get('agent_id')
+    usage = task.get('usage') if isinstance(task.get('usage'), dict) else {}
+    return {
+        'id': matched(task.get('id'), ID_RE['task']),
+        'seq': number(task.get('seq')),
+        'agent_id': alias.get(aid) if isinstance(aid, str) else None,
+        'kind': one_of(task.get('kind'), TASK_KINDS),
+        'status': one_of(task.get('status'), TASK_STATES),
+        'started_at': public_time(task.get('started_at')),
+        'finished_at': public_time(task.get('finished_at')),
+        'model': one_of(task.get('model'), MODELS),
+        'usage': {key: usage[key] for key in ('input_tokens', 'output_tokens', 'cache_read_input_tokens')
+                  if number(usage.get(key)) is not None},
+        'stop_reason': one_of(task.get('stop_reason'), STOP_REASONS),
+    }
+
+
+def public_evidence(item, tasks, events, aliases):
+    """Project the shared gate result; never serialize the artifact dictionary wholesale."""
+    text = item['text']
+    writer = matched(item.get('writer_task_id'), ID_RE['task'])
+    reviewer = matched(item.get('reviewer_task_id'), ID_RE['task'])
+    segmenter = matched(item.get('segmenter_task_id'), ID_RE['task'])
+    draft_id = matched(item.get('draft_id'), ID_RE['draft'])
+    sha = matched(item.get('sha256'), r'[0-9a-f]{64}')
+    task_counts = Counter(task['id'] for task in tasks)
+    task_by_id = {task['id']: task for task in tasks if task['id']}
+    if (not (writer and reviewer and draft_id and sha) or
+            any(task_counts[tid] != 1 for tid in (writer, reviewer)) or
+            (item.get('segmenter_task_id') is not None and (not segmenter or task_counts[segmenter] != 1))):
         return None
-    if text not in SYSTEMS:
-        ref = f'sys{len(SYSTEMS) + 1}'
-        SYSTEMS[text] = ref
-        SYSTEM_REFS[ref] = text
-    return SYSTEMS[text]
+
+    event_ids = item['event_ids']
+    if any(not matched(eid, ID_RE['event']) for eid in event_ids) or len(set(event_ids)) != len(event_ids):
+        return None
+    by_event = {event['id']: event for event in events if matched(event.get('id'), ID_RE['event'])}
+    line_links = []
+    for link in sorted(item['line_links'], key=lambda link: link['start']):
+        actor = aliases.get(link['actor_id'])
+        eid, start, end = link['event_id'], link['start'], link['end']
+        if not (actor and eid in event_ids and 0 <= start < end <= len(text)):
+            return None
+        source = by_event[eid].get('source_task_id')
+        source = 'initial' if source == 'initial' else matched(source, ID_RE['task'])
+        if source and source != 'initial' and (
+                task_counts[source] != 1 or task_by_id[source]['status'] != 'completed' or
+                task_by_id[source]['agent_id'] != actor):
+            source = None
+        # A project can use arbitrary line labels. Keep the canonical ones only.
+        line_links.append({'line_id': matched(link['line_id'], r'L[0-9]{3,9}'), 'event_id': eid,
+                           'actor_id': actor, 'start': start, 'end': end, 'source_task_id': source})
+    return {'draft_id': draft_id, 'sha256': sha, 'writer_task_id': writer, 'reviewer_task_id': reviewer,
+            'segmenter_task_id': segmenter, 'event_ids': event_ids, 'line_links': line_links}
 
 
-def public_input(task):
-    """只保留可见的装配结构：系统指令引用 + 消息条数，不透出私卡全文。"""
-    inp = task.get('input')
-    if isinstance(inp, dict):
-        return {
-            'system_ref': system_ref(inp.get('system', '')),
-            'message_count': len(inp.get('messages') or []),
-        }
-    return None
-
-
-def slim_task(task):
-    out = {
-        'id': task.get('id'),
-        'seq': task.get('seq'),
-        'agent_id': task.get('agent_id'),
-        'agent_name': task.get('agent_name'),
-        'kind': task.get('kind'),
-        'status': task.get('status'),
-        'started_at': task.get('started_at'),
-        'finished_at': task.get('finished_at'),
-        'model': task.get('model'),
-        'usage': task.get('usage') or {},
-        'stop_reason': task.get('stop_reason'),
-    }
-    raw = task.get('raw_output')
-    if isinstance(raw, str):
-        out['raw_output'] = raw
-    elif raw is not None:
-        out['raw_output'] = json.dumps(raw, ensure_ascii=False)
-    inp = public_input(task)
-    if inp:
-        out['input'] = inp
-    if task.get('error'):
-        out['error'] = task['error']
-    return out
-
-
-def slim_event(event):
+def build(run, *, legacy=False):
+    """Return only public fields; legacy input is always metadata-only."""
+    rid = run['id']
+    label = PICK[rid]
+    agents, aliases = public_agents(rows(run.get('agents')))
+    tasks = [public_task(task, aliases) for task in rows(run.get('tasks'))]
+    tasks.sort(key=lambda task: (task['seq'] is None, task['seq'] or 0))
+    events = rows(run.get('events'))
+    item = None if legacy or rid == FAILURE_ID or run.get('mode') != 'live' else approved_artifact(run)
+    evidence = public_evidence(item, tasks, events, aliases) if item is not None else None
+    draft = item['text'] if evidence is not None else None
+    verdict = run.get('review_verdict') if legacy else None
+    review = run.get('review')
+    if isinstance(review, dict):
+        verdict = review.get('verdict')
+    approval_status = 'legacy_unverified' if legacy or run.get('workflow_version') is None else 'unapproved'
     return {
-        'id': event.get('id'),
-        'speaker_id': event.get('speaker_id'),
-        'kind': event.get('kind'),
-        'text': event.get('text'),
-        'visible_to': event.get('visible_to') or [],
-        'fact_ids': event.get('fact_ids') or [],
-        'source_task_id': event.get('source_task_id'),
-    }
-
-
-def build(run):
-    title = run.get('title', '')
-    prefix = title.split('·')[0].strip() if '·' in title else title
-    tasks = [slim_task(t) for t in (run.get('tasks') or [])]
-    events = [slim_event(e) for e in (run.get('events') or [])]
-    draft = run.get('final_draft') or run.get('draft') or ''
-    sample = next((t for t in tasks if t['kind'] == 'actor'), {})
-    return {
-        'id': run.get('id'),
-        'title': title,
-        'scene_goal': (run.get('project') or {}).get('scene_goal', ''),
-        'mode': run.get('mode'),
-        'status': run.get('status'),
-        'model': run.get('model'),
-        'created_at': run.get('created_at'),
-        'updated_at': run.get('updated_at'),
-        'agent_count': len(run.get('agents') or []),
-        'actor_turns': run.get('actor_turns'),
-        'staff_turns': run.get('staff_turns'),
-        'review': run.get('review'),
-        'notice': run.get('notice'),
-        'draft_chars': len(draft),
+        'schema_version': SCHEMA_VERSION,
+        'id': rid,
+        'label': label,
+        'mode': 'live',
+        'status': one_of(run.get('status'), RUN_STATES),
+        'approval_status': 'approved' if evidence is not None else approval_status,
+        'model': one_of(run.get('model'), MODELS),
+        'created_at': public_time(run.get('created_at')),
+        'updated_at': public_time(run.get('updated_at')),
+        'agent_count': len(agents),
+        'actor_turns': number(run.get('actor_turns')),
+        'staff_turns': number(run.get('staff_turns')),
+        'task_count': len(tasks),
+        'event_count': len(events) if not legacy or 'events' in run else number(run.get('event_count')),
+        'review_verdict': one_of(verdict, ('pass', 'revise')),
+        'fanfic_note': FANFIC_NOTE.get(label.split(' · ')[0], ''),
+        'draft_chars': len(draft) if draft is not None else None,
         'draft': draft,
-        'dialogue_ratio': round(dialogue_ratio(draft), 4),
-        'agents': [
-            {'id': a.get('id'), 'name': a.get('name'), 'role': a.get('role')}
-            for a in (run.get('agents') or [])
-        ],
+        'approval': evidence,
+        'agents': agents,
         'tasks': tasks,
-        'events': events,
-        'attribution_coverage': round(attribution(draft, events), 4),
-        'fanfic_note': next((v for k, v in FANFIC_NOTE.items() if k in title), ''),
-        'total_input_tokens': sum((t.get('usage') or {}).get('input_tokens', 0) or 0 for t in tasks),
-        'total_output_tokens': sum((t.get('usage') or {}).get('output_tokens', 0) or 0 for t in tasks),
     }
 
 
-def dialogue_ratio(text):
-    if not text:
-        return 0.0
-    quoted = sum(len(m) for m in re.findall(r'[“"]([^”"]*)[”"]', text))
-    return quoted / max(1, len(text))
+def read_record(directory, rid, *, legacy=False):
+    path = directory / f'{rid}.json'
+    if not path.is_file():
+        return None
+    raw = path.read_bytes()
+    if rid == FAILURE_ID and not legacy and hashlib.sha256(raw).hexdigest() != FAILURE_SHA256:
+        return None
+    data = json.loads(raw)
+    if not isinstance(data, dict) or data.get('id') != rid or data.get('mode') != 'live':
+        return None
+    if rid == FAILURE_ID and data.get('status') != 'error':
+        return None
+    return data
 
 
-def attribution(draft, events):
-    """正文中能逐字追到已采用事件的字数占比。"""
-    if not draft:
-        return 0.0
-    covered = 0
-    for e in events:
-        text = e.get('text') or ''
-        if text and text in draft:
-            covered += len(text)
-    return min(1.0, covered / max(1, len(draft)))
+def ordered(demos):
+    # Stable sort: state group, newest first by actual instant, then full ID.
+    demos = sorted(demos, key=lambda demo: demo['id'])
+    demos.sort(key=lambda demo: timestamp(demo['created_at']), reverse=True)
+    demos.sort(key=lambda demo: 0 if demo['approval_status'] == 'approved' else 2 if demo['status'] == 'error' else 1)
+    return demos
+
+
+def export(src, out, legacy):
+    if src.resolve().is_relative_to(out.resolve()):
+        raise ValueError('The private input directory cannot be inside the public output directory.')
+    demos = []
+    for rid in sorted(PICK):
+        run = read_record(src, rid)
+        if run is not None:
+            demos.append(build(run))
+        elif legacy is not None:
+            run = read_record(legacy, rid, legacy=True)
+            if run is not None:
+                demos.append(build(run, legacy=True))
+    demos = ordered(demos)
+    summary = ('id', 'label', 'status', 'approval_status', 'model', 'created_at', 'agent_count', 'task_count',
+               'event_count', 'draft_chars', 'review_verdict', 'fanfic_note')
+    index = {
+        'schema_version': SCHEMA_VERSION,
+        'generated_at': max((demo['updated_at'] for demo in demos if demo['updated_at']), key=timestamp, default=None),
+        'demos': [{key: demo[key] for key in summary} for demo in demos],
+    }
+    payloads = {f"{demo['id']}.json": demo for demo in demos}
+    payloads['index.json'] = index
+    out.mkdir(parents=True, exist_ok=True)
+    # The output directory is dedicated to generated replay JSON. Remove stale
+    # assets (including the old systems.json) instead of leaving reachable leaks.
+    for path in out.glob('*.json'):
+        if path.is_symlink() or path.name not in payloads:
+            path.unlink()
+    for filename, payload in payloads.items():
+        indent = 2 if filename == 'index.json' else None
+        (out / filename).write_text(json.dumps(payload, ensure_ascii=False, indent=indent,
+                                              separators=None if indent else (',', ':')) + '\n', encoding='utf-8')
+    return index
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--runs', required=True)
-    ap.add_argument('--out', required=True)
-    args = ap.parse_args()
-
-    src, out = Path(args.runs), Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-
-    demos, skipped = [], []
-    SYSTEMS.clear()
-    SYSTEM_REFS.clear()
-    for path in sorted(src.glob('*.json')):
-        rid = path.stem
-        short = rid[:8]
-        if short not in PICK:
-            skipped.append(rid)
-            continue
-        run = json.loads(path.read_text(encoding='utf-8'))
-        if run.get('mode') != 'live':
-            skipped.append(rid)
-            continue
-        label, highlight = PICK[short]
-        demo = build(run)
-        demo['label'] = label
-        demo['highlight'] = highlight
-        demos.append(demo)
-
-    # 展示顺序：几个「逐步点亮」效果最好的样本在前，其余按时间。
-    FIRST = ['9244fb15', '68998d41', 'ae7005ed', '8779c7ac', '5aa5d39d', 'b33c3bd6', '739312df', 'ec385c62',
-             'daaaeb84', '34555160', '9386222e', 'fb3fa1bf', 'bc086c6c', '9dfb77d9', '313f57f5']
-    order = {rid[:8]: i for i, rid in enumerate(FIRST)}
-    demos.sort(key=lambda d: (order.get(d['id'][:8], 99), d['created_at'] or ''))
-    for demo in demos:
-        (out / f"{demo['id']}.json").write_text(
-            json.dumps(demo, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-
-    index = {
-        'generated_at': max((d['updated_at'] or '') for d in demos) if demos else '',
-        'note': '全部为工作台真实 live 运行记录，非摆拍。文案为同人二创，仅作技术演示。',
-        'demos': [
-            {
-                'id': d['id'],
-                'label': d['label'],
-                'title': d['title'],
-                'status': d['status'],
-                'model': d['model'],
-                'created_at': d['created_at'],
-                'agent_count': d['agent_count'],
-                'task_count': len(d['tasks']),
-                'event_count': len(d['events']),
-                'draft_chars': d['draft_chars'],
-                'dialogue_ratio': d['dialogue_ratio'],
-                'attribution_coverage': d['attribution_coverage'],
-                'highlight': d['highlight'],
-                'fanfic_note': d['fanfic_note'],
-                'review_verdict': (d['review'] or {}).get('verdict') if isinstance(d['review'], dict) else None,
-            }
-            for d in demos
-        ],
-    }
-    (out / 'index.json').write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding='utf-8')
-    (out / 'systems.json').write_text(json.dumps(SYSTEM_REFS, ensure_ascii=False, indent=1), encoding='utf-8')
-
-    print(f'导出 {len(demos)} 个 demo → {out}')
-    for d in index['demos']:
-        print(f"  {d['id'][:8]}  {d['status']:9} {d['task_count']:>3} 任务 "
-              f"{d['draft_chars']:>5} 字  归因 {d['attribution_coverage']:.0%}  {d['label']}")
-    print(f'跳过 {len(skipped)} 份未挑选 / 非 live 运行')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--runs', required=True, type=Path, help='Private directory of live run records')
+    parser.add_argument('--out', required=True, type=Path, help='Dedicated directory for generated public JSON')
+    parser.add_argument('--legacy', type=Path, default=ROOT / 'site/data/demos',
+                        help='Directory of historical replays, used only for metadata fallback')
+    args = parser.parse_args()
+    if not args.runs.is_dir():
+        parser.error('--runs must be an existing directory')
+    try:
+        index = export(args.runs, args.out, args.legacy)
+    except ValueError as exc:
+        parser.error(str(exc))
+    print(f"导出 {len(index['demos'])} 个回放 → {args.out}")
 
 
 if __name__ == '__main__':

@@ -1,11 +1,13 @@
 ---
 name: multi-agent-novel
-description: 多 agent 协作写小说工作流——剧情卡推演（通用模式卡库 + F/M 检索）产出单元卡与场景卡，再用串行创作工作台让每个角色由独立 agent 扮演、主控按真实互动调度、主写连续成文、独立复核，全程可回放审计。凡用户要「多 agent 写小说」「角色各自由一个 agent 演」「剧情卡推演/大纲设计」「工作流编排/门禁」「看 agent 输入输出/采用链/正文来源归因」时使用；需要调用 工作台（server.py / run_project.py）、模式卡检索（find_card.py）或做运行回放时同样适用。
+description: 多 agent 协作写小说工作流——剧情卡推演（通用模式卡库 + F/M 检索）产出单元卡与场景卡，再用串行创作工作台让每个角色由独立 agent 扮演、主控按真实互动调度、主写连续成文、独立复核，全程可回放审计。凡用户要「多 agent 写小说」「角色各自由一个 agent 演」「剧情卡推演/大纲设计」「工作流编排/门禁」「看 agent 输入输出/采用链/正文来源归因」时使用；需要调用 工作台（server.py / run_project.py）、模式卡检索（find_card.py）或做运行回放时同样适用。跑真实批次前必须先向用户确认模型网关与模型名（STORY_ENDPOINT / STORY_MODEL），没有默认值。
 ---
 
 # 多 agent 协作写小说
 
 两段式流水线：**先设计再起草**。设计段把故事结构拆到「场景卡」粒度；起草段让每个角色由独立 agent 扮演，主控按真实互动决定谁开口，主写把已采用的事件写成连贯正文，独立复核检查事实与逐字纪律。全程留痕，可逐 agent 回放。
+
+在线回放：**https://yubi233.github.io/mul-agent-novel/** · 源码：**https://github.com/yubi233/mul-agent-novel**
 
 ```
 ① 剧情推演                          ② 多 agent 协作起草
@@ -90,70 +92,26 @@ python3 tools/find_card.py show P-001                  # 回读原卡四拍
 
 设计完成、进入起草前，**交一次人工审批**：结构事实是否成立、设定依赖是否齐、知情差是否自洽。通过后连续执行，不再逐批设审批。
 
-### 5. 回填：把「实际写了什么」流回大纲
+### 5. 回填：只让获准稿改变续写基线
 
-写完不是结束。每次运行结束都要把结果**回填**进大纲，否则下一轮推演只能靠记忆，必然跑偏。
+先把设计好的场景批次装配成工作台项目：
 
 ```bash
-# 一次运行 → 一条回填记录
-python3 tools/outline.py fill --outline outline.json --run <run.json> --unit U1
-
-# 计划 vs 实际
-python3 tools/outline.py diff --outline outline.json
-
-# 按差异推后续单元
-python3 tools/outline.py next --outline outline.json --units 2
+python3 tools/outline.py project --outline outline.json --template scene-template.json --out project.json
 ```
 
-**回填只记录，不改计划。** 计划层（`units`）与回填层（`backfill`）分开存，`fill` 不碰 `units`——有测试钉这一点。这样「当初打算写什么」和「实际写出什么」始终可比。
+工具取**下一个尚未批准的批次**，写入 `continuity`（工作流、单元、批次、前一获准稿的运行 ID／版本／摘要）。默认两场景一卡批，奇数尾场景单跑；不要跳过尚未完成的批次。模板负责新场景与设定文本；工具仅在事实 ID、文本摘要和授权均匹配时继承角色知情，不复制上一稿正文或私卡。
 
-回填记录这些：
+```bash
+python3 tools/outline.py fill --outline outline.json --run run.json --unit U1 --batch B1
+python3 tools/outline.py diff --outline outline.json
+```
 
-| 字段 | 来源 | 用途 |
-|---|---|---|
-| `draft_chars` / `dialogue_ratio` | 正文 | 判断节奏是否偏离 |
-| `given_lines_landed` | 正文 vs 给定句清册 | 逐字纪律是否守住 |
-| `open_threads` | 未落位的给定句 | **下一单元必须带入的扣留项** |
-| `state_changes` | 已采用事件 | 谁出场了、碰了哪些事实。跨单元连写的依据 |
-| `review_verdict` | 复核 | `revise` 或缺失都算未完成回流 |
-
-`diff` 会给每个单元标三种状态：
-
-- `✓ done` — 按计划完成，无缺口
-- `≠ drift` — 有偏差。**偏差不是错误**，它是下一轮推演的输入
-- `· missing` — 还没回填
-
-常见的 `drift` 与含义：
-
-| 提示 | 说明 |
-|---|---|
-| 给定句未落位 | 想说没说的台词就是没兑现的扣留，必须带进下一单元 |
-| 扣留项未兑现 N 条 | 同上，`next` 会自动 `carried` 过去 |
-| 角色轮明显少于场景数推算 | 戏没榨干，下一轮要么补写要么砍场景 |
-| 有正文但未复核 | 回流前必须补一次独立复核，否则等于把未验证的稿当事实 |
-| 复核退回 | 正文尚不可用 |
+**回填不改计划。** 按批次保留每次运行；退回、失败、未复核和旧版无证据记录只供诊断，不能覆盖已批准批次或推进剧情。终稿须能核对主写、当前稿复核、事件和如有的分段任务。给定句以稳定 ID、指定说话人、事件和完整对白位置为证据；尚未到触发时机的句子用 `deferred: true`，其引用继续保留，不把没说出口的私有文本自动下发。事件中角色的主张不自动成为世界设定。
 
 ### 6. 继续推演
 
-`next` 按「最后一个已回填单元之后」提出草案，每个草案带结构位（goal / conflict / stake）与从上一单元继承的 `carried`。
-
-**草案只是空壳，必须由你填。** 填的时候守住三条：
-
-1. **先读 `diff` 的 gaps**——上一轮哪里没做到，这一轮要么补上、要么显式放弃并说明理由；
-2. **`carried` 必须有着落**——未兑现的台词要么在这一单元兑现，要么降级成新的悬念并记下；
-3. **不私设世界观**——缺的设定进 `open_questions`，等审批时一起裁决。
-
-填完跑 `check`，再进场景卡。`check` 拦截的才是硬错误（主线为空、单元序号不连续、回填指向不存在的单元），其余都是警告。
-
-**一轮完整的循环**：
-
-```
-outline.json ──推进演──> 单元卡 ──拆场景──> project.json
-     ↑                                          │
-     └── fill（回填） ←── 运行记录 ←── 工作台起草 ←┘
-              │
-              └── diff 找出 gaps + carried ──> next 推下一单元
-```
+完成已计划的批次后，用 `next --outline outline.json --units 2` 生成带前序与未兑现项的**可编辑骨架**，不会调用模型或覆盖已有提案。读取 `diff` 和已确认事实，填写后续单元的目标、冲突、赌注、场景数和待裁决的问题；不要自行补设定。`check --outline outline.json` 校验后，显式运行 `promote --outline outline.json` 纳入计划，再用 `project` 生成下一批工作台输入。旧版回填仅显示为历史，不能作为推进依据。
 
 ## 二、多 agent 协作起草
 
@@ -164,17 +122,30 @@ outline.json ──推进演──> 单元卡 ──拆场景──> project.jso
 | **主控** | 读全局，决定下一位谁开口，装配各角色可见上下文，裁定采用或拒绝 | 私设世界规则；把全员私卡发给每个人；替角色写台词 |
 | **角色 ×N** | 用本人经历、信念与见闻直接回应；说、沉默或尝试行动 | 操纵他人反应；宣布未裁定的胜负；读别人的秘密或未来剧情 |
 | **设定交代** | 按计划解释此刻需要的尺度、机制、资源与前因 | 自创设定；提前揭底 |
-| **主写** | 把已采用的事件与对白写成一段连贯正文 | 改人物立场、对白承诺；替角色写行为 |
+| **主写** | 把已采用的事件与对白写成一段连贯正文 | 改人物立场、对白承诺；替角色写行为；缩短或改写台词去迁就段长 |
 | **复核** | 用正文证据检查知情、时间、逐字纪律、文风与接缝 | 用分数替代机器门禁；自称检查过即算通过 |
+| **分段** | 只动换行：把超长段落按句末标点拆成小段，长台词可跨段 | 改字、增删标点、缩短台词、把一句对白拆成两句 |
+| **认知复查** | 每 15 个角色轮独立检查内心有没有被用来交代信息；可删掉复述型内心 | 改写正文、替角色表演；把整段戏判成不合格 |
+
+**认知复查是定时岗，不是随手加的一步。** 角色每产出一条 `private_thought`，主控可能把它落成 `thought` 事件；内心极易退化成「换个说法复述刚说过的话」。所以每 15 个角色轮，主控裁定完、下一拍开始前，系统强制插一次认知复查：读已采用事件、获准事实与台词，逐条判定 `redundant`（复述）/ `informational`（把剧情信息塞进内心）/ `misplaced`（不是转折却写内心），给出 `drop|keep|resolve`。判 `drop` 的内心直接从未采用事件里移除，正文与后续角色都看不到它；判 `resolve` 表示这条信息该由一拍对白或动作承担。它不占角色预算，也不用「删了几条」当指标。项目可用 `cognition_every: 0` 关闭，`thought_share` 调内心密度上限。
 
 **岗位分开不等于每岗都要调用。** 角色持续互动，一个主写负责本批连续正文；设定交代只在有具体难点时介入。
 
 ### 四条硬纪律
 
 1. **给定句必须逐字落地**。要固定的台词写进该角色的私卡台词单（带触发时机、一次一句）；交给角色现场产出会陷入「转述→驳回」死循环。
-2. **行为由角色本人写**。主控只给 `direction`（本拍意图＋结果约束，一句话），角色自己写 `action` 正文，主控只能整体采用或拒绝，**不得改写**。这样主角色的动作不会被主写改味。
+2. **行为由角色本人写**。主控给中性 `intent` 和角色能感知的事件引用（作者侧 `direction` 留档，不透传），角色自己写 `action` 正文，主控只能整体采用或拒绝，**不得改写**。这样主角色的动作不会被主写改味。
 3. **事实授权按物理在场者全量登记**。任何可见事件挂事实时，`visible_to` 必须落在该事实的 `known_by ∪ share_with` 内；漏登记旁观者（店员、群像）会让正确调度被权限校验反复拒绝。
 4. **内心可以进正文，但只能以本人的话进**。角色的 `private_thought` 由主控判断是否值得落位；采纳时发一条 `thought` 事件，`text` 逐字等于 `private_thought`，`visible_to` 必须为空（谁都不感知，只有主写拿去写「心想」句），且角色必须在 `thought_allow` 内。**不得**把别人的内心写进正文、不得改写成对白、不得写成无归属的旁白断言。
+
+### 长对白：拆段，不缩短
+
+段长上限 `para_max_len` 对叙述与对白一体适用，是排版口径，不是台词配额。遇到长台词：
+
+- **对**：按句末标点拆成几个段落，引号跨段保持打开——`“第一句。\n\n第二句。\n\n第三句。”`，一字不改。
+- **错**：缩短台词、改写措辞、把一句拆成两句（会增引号），或为了凑段长删字。程序按「去掉换行后逐字一致」卡死，改字必被拒。
+
+分段岗因此允许在引号内插入换行；`splits_quote` 只判有没有增删文字，不再把「引号跨段」当违规。主写阶段就收到同一个 `para_max_len`，别把整段长对白留到最后一道才暴露。
 
 ### 文风层：复核岗兼管，机械数、人工判
 
@@ -226,7 +197,30 @@ outline.json ──推进演──> 单元卡 ──拆场景──> project.jso
 
 主写侧只允许在句首加归属与「想／心道／暗想」提示，`private_thought` 原文逐字保留（含标点），不得并句、不得扩写成心理论述段。
 
-想收紧到单一视点（避免全知感），把 `thought_allow` 设成只含 `pov` 那个人；想完全关掉，设 `[]`。
+想收紧到单一视点（避免全知感），把 `thought_allow` 设成只含 `pov` 那个人；想完全关掉，设 `thought_enabled: false`（空名单表示全体）。
+
+### 先问清楚用哪个模型
+
+**这一步不能跳过，也不要用默认值蒙。** 模型名和网关地址取决于使用者用哪家服务，程序侧没有可用的默认值：不配置就直接创建真实运行会报错并说明缺什么。
+
+首次使用前先问使用者三件事：
+
+1. **网关地址**是什么（`STORY_ENDPOINT`）？OpenAI 兼容还是 Anthropic 兼容（`STORY_PROTOCOL`）？
+2. 网关里**实际存在**的模型名是什么（`STORY_MODEL`）？不要凭印象填厂商型号——写错会以 `HTTP 404` 停在第一个任务上。
+3. 连接远端是否需要密钥（`STORY_API_KEY`，也可放 `~/.story-orchestrator/credentials.yaml`）？非 loopback 端点还需要 `STORY_ALLOW_REMOTE=1`。
+
+对方只想要一个能跑的样例时，先用 `--mode demo`（预录，不发请求）或 dry 演练验证流程，等确认模型配置再跑真实批次。
+
+```bash
+export STORY_ENDPOINT=https://your-gateway.example.com
+export STORY_MODEL=your-model-name
+export STORY_PROTOCOL=openai            # 或 anthropic（默认）
+export STORY_API_KEY=...                # 远端通常必填
+export STORY_ALLOW_REMOTE=1             # 仅非 loopback 需要
+cd workbench && python3 tools/server_control.py ensure --port 8765
+```
+
+启动日志会回读「模型 · 端点 · 凭据已配置」；`GET /api/config` 的 `model_configured` / `config_error` 可复核。**一个运行内所有岗位共用同一个模型**，只有输出预算能按岗位覆盖（`STORY_TOKENS_WRITER` 等）。
 
 ### 运行
 
@@ -239,13 +233,20 @@ python3 tools/server_control.py ensure --port 8765
 # 1. 把场景卡写成 project.json（字段见 workbench/README.md）
 # 2. 先单步验一轮调度是否合理
 python3 tools/run_project.py --project project.json --step
-# 3. 确认后连续跑到结束
-python3 tools/run_project.py --project project.json --out draft.md
-# 4. 预演（不调模型、不计费）
-python3 tools/run_project.py --project project.json --mode demo
+# 3. 用单步返回的运行 ID 继续，不新建第二次运行
+python3 tools/run_project.py --run <运行ID> --out final.md
+# 4. 自动重试用尽后，只重试该故障任务，再用 --run 继续
+python3 tools/run_project.py --run <运行ID> --retry-task <任务ID>
+# 5. 离线故障演练（双协议，零模型调用）
+python3 tools/dry_run.py --list
+python3 tools/dry_run.py --scenario rehearsal --protocol openai --retry
 ```
 
-浏览器打开 `http://127.0.0.1:8765` 可逐 agent 看实际输入、原始响应、采用链；正文按 agent 标色，悬停查来源。
+浏览器打开 `http://127.0.0.1:8765` 可逐 agent 看实际输入、原始响应和采用链。
+
+**失败先重试，别重开运行。** 单个岗位调用失败时引擎自动用同一输入换新尝试号重来（默认 2 次，`auto_retries` 可设 0–5，0＝完全手动）；旧尝试标 `superseded` 留档，同一逻辑任务只开一个失败检查点。几十个任务的串行流程里一次抖动是常态，重开一轮等于把已有进度丢掉。重试用尽才停下来等人。
+
+预算触顶或互动岗失败先走检查点复核；正文另行绑定版本复核。检查点不是终稿通过，模型失败也不能冒充通过。
 
 ### project.json 关键字段
 
@@ -259,10 +260,12 @@ python3 tools/run_project.py --project project.json --mode demo
 | `facts[].known_by` | 单元卡已定事实 | 按角色知情状态登记；未定的不写 |
 | `given_lines` | 场景卡必落逐字句 | 主控只收公开层＋本清册 |
 | `behavior_author` | 默认 `actor` | `actor`＝角色本人写行为，主控逐字采用 |
-| `thought_allow` | 默认全体角色 | 允许被写成「心想」句的角色；`[]` 关闭内心落位 |
+| `thought_allow` | 默认全体角色 | 允许被写成「心想」句的角色；`[]` 表示全体，关闭用 `thought_enabled: false` |
 | `pov` | 无 | 视点人物 ID，可选；装配时标注，便于判断语气与越界 |
 | `max_actor_turns` | 互动预算 | 调用预算，不是字数或对白配额 |
-| `min_dialogue_ratio` | 对白率下限 | 0＝不设；语义复核 pass 后仍低则自动返修一次 |
+| `min_dialogue_ratio` | 对白率下限 | 0＝不设；低于参考值只提示，不为凑比例补写台词 |
+| `para_max_len` | 段长上限 | 0＝关闭分段岗；叙述与对白一体适用，超长对白拆段不缩字 |
+| `auto_retries` | 单任务自动重试 | 默认 2；0＝每次失败都停下来等人工 |
 
 建运行前引擎会跑静态预检并把结果存进 `run.preflight`，只提示不阻断——**预检清单就是避坑单，建运行前先扫一遍**。
 
@@ -275,11 +278,9 @@ python3 tools/run_project.py --project project.json --mode demo
 
 ## 三、可视化与回放
 
-`site/` 是静态回放页，展示 `site/data/demos` 里 13 个**真实 live 运行**：
+**在线回放：https://yubi233.github.io/mul-agent-novel/**（源码 https://github.com/yubi233/mul-agent-novel）。`site/` 是静态、脱敏的回放页，由 GitHub Pages 在 `main` 分支的 `site/**` 变更时自动部署；根目录 `index.html` 默认跳转到 `/site/`。
 
-- 按时序播放主控→角色→主写→复核的完整轨迹；
-- 正文按 agent 标色，可查每句来自哪个 agent 的哪次输出；
-- 可切到任一步看该 agent 的实际输入装配与原始响应。
+历史记录可以展示任务轨迹和失败原因分类；只有具备完整证据的新样本才可展示获准正文。公开页面不发布角色私卡、未采用内心、原始提示词和模型响应。工作台本地的作者审计视图与公开回放不同。回放默认每步 5 秒。
 
 生成回放数据：
 
@@ -296,6 +297,8 @@ tools/find_card.py          # 模式卡检索
 tools/sanitize_cards.py     # 内部卡库 → 通用卡库的脱敏转换器
 tools/export_demos.py       # 运行记录 → 静态回放数据
 workbench/                  # 串行创作工作台（Python 标准库，零依赖）
+workbench/approval.py       # 版本化交付证据：落位、段长、终稿判定
+workbench/dry.py            # 离线故障场景目录（22 场景 × 双协议）
 site/                       # GitHub Pages 回放页
 ```
 

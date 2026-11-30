@@ -1,363 +1,621 @@
 #!/usr/bin/env python3
-"""剧情大纲：建立、回填、继续推演。
+"""剧情大纲：计划、审批链回填、候选单元、下一批工作台项目。
 
-一套大纲由三层组成，回填是「下游真实产出」回流到「上游计划」的唯一通道：
-
-    outline.json          计划层：主线 / 支线 / 超凡体系 / 单元序列
-    backfill/*.json       回填层：每个单元实际写了什么（来自工作台运行记录）
-    outline.next.json     推演层：按计划+回填的差异，推出后续单元
-
-关键纪律：**回填只记录,不改写计划**。计划里的「预定」与回填里的「实际」
-分列保存。两者不一致时不是错误,而是下一次推演必须处理的输入——
-这是续写不跑偏的唯一机制。
-
-用法：
-    python3 tools/outline.py init   --workflow W --title "书名" --out outline.json
-    python3 tools/outline.py add    --outline outline.json --unit U1 --scenes 4
-    python3 tools/outline.py check  --outline outline.json
-    python3 tools/outline.py fill   --outline outline.json --run <run.json> --unit U1
-    python3 tools/outline.py diff   --outline outline.json
-    python3 tools/outline.py next   --outline outline.json --units 3
+`units` 是计划；`backfill` 追加保留历次导入；只有 `approved_head`
+及其连续的已批准批次能成为后续正文、知情或悬念的回流依据。
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
-SCHEMA = 'outline.v1'
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from workbench.approval import WORKFLOW_VERSION, approved_artifact, digest, unquote  # noqa: E402
 
-# 回填时从运行记录里取什么、不进什么
-BACKFILL_FIELDS = ('unit_id', 'run_id', 'model', 'status', 'draft_chars',
-                   'dialogue_ratio', 'event_count', 'actor_turns',
-                   'given_lines_landed', 'review_verdict', 'state_changes',
-                   'open_threads')
+SCHEMA = 'outline.v2'
+LEGACY_SCHEMA = 'outline.v1'
+HASH = re.compile(r'[0-9a-f]{64}')
+WORKFLOW_ID = re.compile(r'[A-Za-z0-9_-]{1,120}')
+SCENES_PER_BATCH = 2
 
-# 判定「给定句是否落位」用的最小长度：太短的字串会到处误命中
-MIN_GIVEN_LEN = 4
+
+class OutlineError(ValueError):
+    pass
 
 
 def now():
-    from datetime import datetime, timezone, timedelta
     return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec='seconds')
 
 
-def blank(workflow, title):
+def blank(workflow, title, *, sandbox=False):
     return {
-        'schema': SCHEMA,
-        'workflow_id': workflow,
-        'title': title,
-        'created_at': now(),
-        'updated_at': now(),
-        'premise': {
-            'mainline': '',            # 主线概括：起点/动机/赌注/阻力/转折/终点
-            'subplots': [],            # 支线：目标/人物/矛盾/粗发展/与主线连接/扣留
-            'system': '',              # 超凡体系：标尺与成长台阶
-            'open_questions': [],      # 未定义设定，不私设
-        },
-        'units': [],                   # 计划层：单元序列
-        'backfill': [],                # 回填层
-        'next': [],                    # 推演层：待确认的后续单元
+        'schema': SCHEMA, 'workflow_id': workflow, 'title': title, 'sandbox': sandbox,
+        'created_at': now(), 'updated_at': now(),
+        'premise': {'mainline': '', 'subplots': [], 'system': '', 'open_questions': []},
+        'units': [], 'backfill': [], 'approved_head': None, 'next': [],
     }
 
 
+def read_json(path):
+    value = json.loads(Path(path).read_text(encoding='utf-8'))
+    if not isinstance(value, dict):
+        raise OutlineError(f'{path} 必须是 JSON 对象')
+    return value
+
+
 def load(path):
-    d = json.loads(Path(path).read_text(encoding='utf-8'))
+    d = read_json(path)
+    if d.get('schema') == LEGACY_SCHEMA:
+        # v1 had no evidence; retain the original diagnostics, never adopt them.
+        d.update(schema=SCHEMA, sandbox=False, approved_head=None)
+        for record in items(d.get('backfill')):
+            if isinstance(record, dict):
+                record['disposition'] = 'legacy'
+        if d.get('next'):
+            # Old suggestions may have been seeded by rejected text. Archive them
+            # verbatim for manual inspection, not as eligible proposals.
+            d['legacy_next'] = d['next']
+        d['next'] = []
+        return d
     if d.get('schema') != SCHEMA:
-        raise SystemExit(f'不是 {SCHEMA} 大纲：{path}')
+        raise OutlineError(f'不是 {SCHEMA} 大纲：{path}')
     return d
+
+
+def write_json(path, value, *, overwrite=False):
+    path = Path(path)
+    # Publish only complete JSON. A new project may not overwrite an existing file.
+    with NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+        try:
+            json.dump(value, tmp, ensure_ascii=False, indent=2)
+            tmp.write('\n')
+            tmp.close()
+            if overwrite:
+                tmp_path.replace(path)
+            else:
+                path.hardlink_to(tmp_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
 
 def save(path, d):
     d['updated_at'] = now()
-    Path(path).write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    write_json(path, d, overwrite=True)
 
 
-# ---------------------------------------------------------------- 校验
+def nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
 
-def check(d):
-    """返回 (errors, warnings)。错误阻断,警告只提示。"""
+
+def valid_workflow(value):
+    return isinstance(value, str) and WORKFLOW_ID.fullmatch(value) is not None
+
+
+def items(value):
+    return value if isinstance(value, list) else []
+
+
+def obj(value):
+    return value if isinstance(value, dict) else {}
+
+
+def batch_ids(unit):
+    scenes = unit['scene_count']
+    return [f'B{i}' for i in range(1, (scenes + SCENES_PER_BATCH - 1) // SCENES_PER_BATCH + 1)]
+
+
+def slots(d):
+    return [(u['unit_id'], b) for u in d['units'] for b in batch_ids(u)]
+
+
+def parent_ref(record):
+    return {k: record[k] for k in ('run_id', 'draft_id', 'sha256')}
+
+
+def slot_ref(record):
+    return {'unit_id': record['unit_id'], 'batch_id': record['batch_id'], **parent_ref(record)}
+
+
+def adopted(d):
+    return [b for b in d['backfill'] if b.get('disposition') == 'approved']
+
+
+def next_slot(d):
+    planned = slots(d)
+    i = len(adopted(d))
+    return planned[i] if i < len(planned) else None
+
+
+def next_unit_id(units):
+    return 'U1' if not units else f"U{int(units[-1]['unit_id'][1:]) + 1}"
+
+
+def unit_errors(units, *, offset=0, preceding=None, proposals=False):
     errors, warnings = [], []
-
-    if not d.get('workflow_id'):
-        errors.append('缺少 workflow_id')
-    p = d.get('premise') or {}
-    if not (p.get('mainline') or '').strip():
-        errors.append('premise.mainline 为空：主线概括是后续所有推演的锚点')
-    if not (p.get('system') or '').strip():
-        warnings.append('premise.system 为空：超凡体系未定,成长台阶无法校验')
-
-    units = d.get('units') or []
-    seq = []
-    for u in units:
-        uid = u.get('unit_id') or ''
-        if not uid:
-            errors.append('单元缺少 unit_id')
+    if not isinstance(units, list):
+        return ['next 或 units 必须是数组'], warnings
+    for i, u in enumerate(units, offset + 1):
+        uid = f'U{i}'
+        if not isinstance(u, dict):
+            errors.append(f'{uid} 必须是对象')
             continue
-        if uid in seq:
-            errors.append(f'单元 ID 重复：{uid}')
-        seq.append(uid)
+        if u.get('unit_id') != uid:
+            errors.append(f'单元序号不连续：第 {i} 个单元应为 {uid}')
         n = u.get('scene_count')
-        if not isinstance(n, int) or n < 1:
+        if type(n) is not int or n < 1:
             errors.append(f'{uid} 的 scene_count 必须是正整数')
+        if proposals and (u.get('status') != 'proposed' or u.get('after') != preceding):
+            errors.append(f'{uid} 草案状态或承接单元不符：应承接 {preceding or "首个单元"}')
         for key in ('goal', 'conflict', 'stake'):
-            if not (u.get(key) or '').strip():
-                warnings.append(f'{uid} 缺 {key}：推演后续时容易失去因果链')
-
-    # 单元顺序号必须连续，否则分批/推演都会错位
-    nums = []
-    for u in units:
-        m = re.search(r'(\d+)$', u.get('unit_id', ''))
-        if m:
-            nums.append(int(m.group(1)))
-    if nums and sorted(nums) != list(range(min(nums), min(nums) + len(nums))):
-        errors.append(f'单元序号不连续：{sorted(nums)}')
-
-    # 回填必须指向存在的单元
-    for b in d.get('backfill') or []:
-        if b.get('unit_id') not in seq:
-            errors.append(f"回填指向不存在的单元：{b.get('unit_id')}")
-
-    # 同一单元多次回填时，后一次覆盖前一次（重跑），不报错但要提示
-    filled = [b.get('unit_id') for b in d.get('backfill') or []]
-    dup = {x for x in filled if filled.count(x) > 1}
-    for x in dup:
-        warnings.append(f'{x} 有多条回填记录，diff 取最新一条')
-
+            if not nonempty(u.get(key)):
+                (errors if proposals else warnings).append(f'{uid} 缺 {key}')
+        for key in ('given_lines', 'open_questions', 'carried'):
+            if key in u and not isinstance(u[key], list):
+                errors.append(f'{uid} 的 {key} 必须是数组')
+        preceding = uid
     return errors, warnings
 
 
-# ---------------------------------------------------------------- 回填
+def ledger_errors(d):
+    errors = []
+    if not isinstance(d.get('backfill'), list):
+        return ['backfill 必须是数组']
+    legal = slots(d)
+    approved = []
+    units = {u['unit_id']: u['scene_count'] for u in d['units']}
+    seen_runs = set()
+    sandbox = d.get('sandbox') is True
+    parent = None
+    for record in d['backfill']:
+        if not isinstance(record, dict):
+            errors.append('回填记录必须是对象')
+            continue
+        if record.get('disposition') != 'approved':
+            continue
+        record_slot = (record.get('unit_id'), record.get('batch_id'))
+        if len(approved) >= len(legal) or record_slot != legal[len(approved)]:
+            errors.append('已批准批次必须从首批连续回填，不得跳批或重复')
+        elif record.get('scene_count') != units[record_slot[0]]:
+            errors.append(f'{record_slot[0]} 已有批准批次，不得改动场景总数')
+        allowed_mode = 'dry' if sandbox else 'live'
+        if record.get('mode') != allowed_mode or record.get('sandbox') is not sandbox:
+            errors.append('已批准批次与正式／沙盒模式不符')
+        if record.get('workflow_id') != d.get('workflow_id') or record.get('parent') != parent:
+            errors.append('已批准批次工作流或前序批准指针不符')
+        if (not all(nonempty(record.get(k)) for k in ('run_id', 'draft_id', 'sha256',
+                                                      'writer_task_id', 'reviewer_task_id'))
+                or not HASH.fullmatch(record['sha256'])):
+            errors.append('已批准批次缺少可追溯的稿件或任务证据')
+        else:
+            if record['run_id'] in seen_runs:
+                errors.append('同一运行不得用于多个批准批次')
+            seen_runs.add(record['run_id'])
+            parent = parent_ref(record)
+        approved.append(record)
+    if parent and approved:
+        expected = {**parent, 'unit_id': approved[-1].get('unit_id'),
+                    'batch_id': approved[-1].get('batch_id')}
+    else:
+        expected = None
+    if d.get('approved_head') != expected:
+        errors.append('approved_head 必须指向最后一个连续批准批次')
+    return errors
+
+
+def structural_errors(d):
+    errors, _ = unit_errors(d.get('units'))
+    if not valid_workflow(d.get('workflow_id')):
+        errors.append('workflow_id 须为 1–120 个字母、数字、下划线或短横线')
+    if type(d.get('sandbox')) is not bool:
+        errors.append('sandbox 必须是布尔值')
+    if not isinstance(d.get('next'), list):
+        errors.append('next 必须是数组')
+    if not errors:
+        errors.extend(ledger_errors(d))
+    return errors
+
+
+def check(d):
+    """校验计划和已批准链；可编辑草案未填完也会报错，但不阻塞 fill/diff。"""
+    errors = structural_errors(d)
+    warnings = []
+    premise = obj(d.get('premise'))
+    if not nonempty(premise.get('mainline')):
+        errors.append('premise.mainline 为空：主线概括是后续所有推演的锚点')
+    if not nonempty(premise.get('system')):
+        warnings.append('premise.system 为空：超凡体系未定')
+    units = items(d.get('units'))
+    _, unit_warnings = unit_errors(units)
+    warnings.extend(unit_warnings)
+    pending = items(d.get('next'))
+    if pending:
+        proposal_errors, _ = unit_errors(pending, offset=len(units),
+                                         preceding=obj(units[-1]).get('unit_id') if units else None,
+                                         proposals=True)
+        errors.extend(proposal_errors)
+    legacy_count = sum(obj(b).get('disposition', 'legacy') == 'legacy' for b in items(d.get('backfill')))
+    if legacy_count:
+        warnings.append(f'{legacy_count} 条旧版回填仅供诊断，不参与批准链')
+    return errors, warnings
+
+
+def require_structure(d):
+    errors = structural_errors(d)
+    if errors:
+        raise OutlineError('；'.join(errors))
+
 
 def ratio_quoted(text):
-    total = len(re.sub(r'\s+', '', text or ''))
-    if not total:
-        return 0.0
-    spoken = sum(len(re.sub(r'\s+', '', m)) for m in re.findall(r'“[^”]*”', text or ''))
-    return round(spoken / total, 4)
+    total = len(re.sub(r'\s+', '', text))
+    spoken = sum(len(re.sub(r'\s+', '', m)) for m in re.findall(r'“[^”]*”', text))
+    return round(spoken / total, 4) if total else 0.0
 
 
-def collect_state_changes(run):
-    """从运行记录里提取「实际改变了什么」：只取已采用事件里的事实引用与在场者。"""
-    events = run.get('events') or []
-    speakers, facts = [], []
-    for e in events:
-        sid = e.get('speaker_id')
-        if sid and sid not in speakers:
-            speakers.append(sid)
-        for fid in e.get('fact_ids') or []:
-            if fid not in facts:
-                facts.append(fid)
-    return {'speakers_seen': speakers, 'facts_touched': facts}
-
-
-def collect_threads(run, project):
-    """未被兑现的扣留项：项目里声明了但正文没出现的给定句。"""
-    draft = run.get('final_draft') or run.get('draft') or ''
-    missing = []
-    for line in project.get('given_lines') or []:
-        text = (line.get('text') or '').strip()
-        if len(text) < MIN_GIVEN_LEN:
+def state_changes(project, events):
+    """IDs and checked visibility only: never snapshot fact text or actor memory."""
+    actors = {a['id'] for a in items(project.get('actors')) if nonempty(obj(a).get('id'))}
+    facts = {}
+    for f in items(project.get('facts')):
+        f = obj(f)
+        fid, value = f.get('id'), f.get('text')
+        if not nonempty(fid) or not nonempty(value):
             continue
-        if text not in draft:
-            missing.append({'actor_id': line.get('actor_id'), 'text': text,
-                            'note': line.get('note', '')})
-    return missing
-
-
-def given_landed(run, project):
-    draft = run.get('final_draft') or run.get('draft') or ''
-    lines = [l for l in (project.get('given_lines') or [])
-             if len((l.get('text') or '').strip()) >= MIN_GIVEN_LEN]
-    if not lines:
-        return {'total': 0, 'landed': 0, 'missing': []}
-    missing = [l['text'] for l in lines if l['text'].strip() not in draft]
-    return {'total': len(lines), 'landed': len(lines) - len(missing), 'missing': missing}
-
-
-def backfill_from_run(run, unit_id):
-    """把一次工作台运行压成一条回填记录。只记录,不评判。"""
-    project = run.get('project') or {}
-    draft = run.get('final_draft') or run.get('draft') or ''
-    review = run.get('review') or {}
-    landed = given_landed(run, project)
+        known = list(dict.fromkeys(a for a in items(f.get('known_by')) if isinstance(a, str) and a in actors))
+        allowed = {a for a in items(f.get('share_with')) if isinstance(a, str) and a in actors} | set(known)
+        facts[fid] = ({'fact_id': fid, 'text_sha256': digest(value.strip()),
+                       'known_by': known, 'disclosures': []}, allowed)
+    touched = []
+    for e in events:
+        if e.get('kind') not in {'speech', 'action', 'observation'}:
+            continue
+        for fid in items(e.get('fact_ids')):
+            if not isinstance(fid, str) or fid not in facts:
+                continue
+            if fid not in touched:
+                touched.append(fid)
+            state, allowed = facts[fid]
+            for aid in items(e.get('visible_to')):
+                if isinstance(aid, str) and aid in allowed and aid not in state['known_by']:
+                    state['known_by'].append(aid)
+                    state['disclosures'].append({'actor_id': aid, 'event_id': e['id']})
     return {
-        'unit_id': unit_id,
-        'run_id': run.get('id'),
-        'model': run.get('model'),
-        'status': run.get('status'),
-        'recorded_at': now(),
-        'draft_chars': len(draft),
-        'dialogue_ratio': ratio_quoted(draft),
-        'event_count': len(run.get('events') or []),
-        'actor_turns': run.get('actor_turns'),
-        'given_lines_landed': landed,
-        'review_verdict': review.get('verdict') if isinstance(review, dict) else None,
-        'review_issues': [i.get('reason') for i in (review.get('issues') or [])
-                          if isinstance(i, dict) and i.get('reason')][:8],
-        'state_changes': collect_state_changes(run),
-        'open_threads': collect_threads(run, project),
+        'speakers_seen': list(dict.fromkeys(e['speaker_id'] for e in events if nonempty(e.get('speaker_id')))),
+        'facts_touched': touched,
+        'fact_registry': [state for state, _ in facts.values()],
     }
 
 
-# ---------------------------------------------------------------- 差异
+def line_progress(project, artifact):
+    links = {(link['line_id'], link['actor_id']): link for link in artifact['line_links']
+             if link['event_id'] in artifact['event_ids']}
+    landed, missing = [], []
+    for pos, line in enumerate(items(project.get('given_lines')), 1):
+        lid, aid = line.get('id', f'L{pos:03}'), line['actor_id']
+        text = unquote(line['text'].strip())
+        link = links.get((lid, aid))
+        # Stable identity across batches, without treating note/prose as canon.
+        entry = {'line_id': lid, 'actor_id': aid, 'text_sha256': digest(text)}
+        if link:
+            landed.append({**entry, 'event_id': link['event_id'], 'start': link['start'], 'end': link['end']})
+        else:
+            missing.append(entry)
+    return {'total': len(landed) + len(missing), 'landed': len(landed),
+            'missing': [e['line_id'] for e in missing], 'links': landed}, missing
+
+
+def attempt_from_run(d, run, unit_id, *, expected_batch=None, allow_dry=False):
+    """Build one audited record without carrying unapproved content across the boundary."""
+    project = obj(run.get('project'))
+    c = obj(project.get('continuity'))
+    run_id = run.get('id')
+    batch_id, mode = c.get('batch_id'), run.get('mode')
+    record = {
+        'unit_id': unit_id, 'batch_id': batch_id if nonempty(batch_id) else None,
+        'run_id': run_id if nonempty(run_id) else None,
+        'mode': mode if mode in ('live', 'dry', 'demo') else None,
+        'status': run.get('status') if run.get('status') in (
+            'idle', 'running', 'paused', 'completed', 'cancelled', 'failed', 'error', 'rejected') else None,
+        'recorded_at': now(), 'source_sha256': digest(json.dumps(run, ensure_ascii=False, sort_keys=True)),
+        'disposition': 'diagnostic',
+    }
+    review = obj(run.get('review')).get('verdict')
+    record['review_verdict'] = review if review in ('pass', 'revise') else None
+    artifact = approved_artifact(run)
+    if not artifact:
+        record['reason'] = ('legacy' if run.get('workflow_version') != WORKFLOW_VERSION else
+                            'rejected' if review == 'revise' else 'unapproved')
+        return record
+
+    sandbox = d['sandbox']
+    fixture_marked = run.get('dry') is not None or run.get('model') in ('dry-fixture', 'demo-scripted')
+    if (mode != ('dry' if sandbox else 'live') or (sandbox and not allow_dry) or
+            (not sandbox and fixture_marked)):
+        record['reason'] = 'mode_not_allowed'
+    elif not nonempty(run_id):
+        record['reason'] = 'missing_run_id'
+    elif (c.get('workflow_id') != d['workflow_id'] or c.get('unit_id') != unit_id or
+          not nonempty(batch_id) or (expected_batch is not None and batch_id != expected_batch) or
+          (sandbox and c.get('sandbox') is not True) or (not sandbox and c.get('sandbox', False) is not False)):
+        record['reason'] = 'continuity_mismatch'
+    else:
+        same_slot = next((b for b in adopted(d) if (b['unit_id'], b['batch_id']) == (unit_id, batch_id)), None)
+        if same_slot is not None:
+            if same_slot.get('source_sha256') == record['source_sha256']:
+                return same_slot
+            record['reason'] = 'batch_already_approved'
+        elif (unit_id, batch_id) != next_slot(d):
+            record['reason'] = 'out_of_sequence'
+        elif c.get('parent') != (parent_ref(d['approved_head']) if d['approved_head'] else None):
+            record['reason'] = 'parent_mismatch'
+        elif any(b['run_id'] == run_id for b in adopted(d)):
+            record['reason'] = 'run_already_used'
+        else:
+            by_id = {e['id']: e for e in run['events']}
+            events = [by_id[eid] for eid in artifact['event_ids']]
+            landing, open_threads = line_progress(project, artifact)
+            scene_count = next(u['scene_count'] for u in d['units'] if u['unit_id'] == unit_id)
+            return {**record, 'disposition': 'approved', 'review_verdict': 'pass',
+                    'workflow_id': d['workflow_id'], 'sandbox': sandbox, 'parent': c.get('parent'),
+                    'scene_count': scene_count,
+                    **{k: artifact[k] for k in ('draft_id', 'sha256', 'writer_task_id',
+                                                'reviewer_task_id', 'event_ids')},
+                    'segmenter_task_id': artifact.get('segmenter_task_id'),
+                    'draft_chars': len(artifact['text']), 'dialogue_ratio': ratio_quoted(artifact['text']),
+                    'event_count': len(events), 'given_lines_landed': landing,
+                    'state_changes': state_changes(project, events), 'open_threads': open_threads}
+    return record
+
+
+def fill(d, run, unit_id, *, batch=None, allow_dry=False):
+    require_structure(d)
+    if unit_id not in {u['unit_id'] for u in d['units']}:
+        raise OutlineError(f'计划中不存在单元：{unit_id}')
+    record = attempt_from_run(d, run, unit_id, expected_batch=batch, allow_dry=allow_dry)
+    # A previously out-of-sequence artifact can be retried once its predecessor exists.
+    for prior in d['backfill']:
+        if prior is record or (prior.get('source_sha256') == record['source_sha256'] and
+                               prior.get('unit_id') == unit_id and prior.get('reason') == record.get('reason') and
+                               prior.get('disposition') == record['disposition']):
+            return prior, False
+    d['backfill'].append(record)
+    if record['disposition'] == 'approved':
+        d['approved_head'] = slot_ref(record)
+    return record, True
+
+
+def line_key(line):
+    return tuple(line.get(k) for k in ('line_id', 'actor_id', 'text_sha256'))
+
+
+def open_threads(records):
+    pending = {}
+    resolved = set()
+    for b in records:
+        for link in b['given_lines_landed']['links']:
+            key = line_key(link)
+            resolved.add(key)
+            pending.pop(key, None)
+        for line in b['open_threads']:
+            key = line_key(line)
+            if key not in resolved:
+                pending.setdefault(key, {**line, 'from': b['unit_id'], 'from_batch': b['batch_id']})
+    return list(pending.values())
+
 
 def diff(d):
-    """计划 vs 实际。差异不是错误,是下一次推演必须处理的输入。"""
-    backfill = {}
-    for b in d.get('backfill') or []:
-        backfill[b['unit_id']] = b        # 后写覆盖先写（重跑取最新）
-
+    """计划与已批准链对比；其他导入只计为诊断。"""
+    require_structure(d)
+    by_unit = {u['unit_id']: [] for u in d['units']}
+    for b in adopted(d):
+        by_unit[b['unit_id']].append(b)
+    all_threads = open_threads(adopted(d))
     rows = []
-    for u in d.get('units') or []:
-        b = backfill.get(u['unit_id'])
-        planned = {'scenes': u.get('scene_count'), 'goal': u.get('goal', ''),
-                   'given_lines': u.get('given_lines', [])}
-        if not b:
-            rows.append({'unit_id': u['unit_id'], 'state': 'missing',
-                         'planned': planned, 'actual': None, 'gaps': ['尚未回填']})
-            continue
-
+    for u in d['units']:
+        uid = u['unit_id']
+        batches = batch_ids(u)
+        records = by_unit[uid]
+        approved_batches = [r['batch_id'] for r in records]
+        attempts = [b for b in d['backfill'] if b.get('unit_id') == uid and b.get('disposition') != 'approved']
+        pending = batches[len(records):]
+        threads = [t for t in all_threads if t['from'] == uid]
         gaps = []
-        if u.get('scene_count') and b.get('actor_turns'):
-            # 场景数只作粗参照：实际角色轮远少于场景数×2 时提示可能没推进到
-            expect = u['scene_count'] * 2
-            if b['actor_turns'] < expect * 0.5:
-                gaps.append(f"角色轮 {b['actor_turns']} 明显少于场景数推算的 {expect}")
-        landed = b.get('given_lines_landed') or {}
-        if landed.get('missing'):
-            gaps.append('给定句未落位：' + '、'.join(x[:20] for x in landed['missing'][:3]))
-        if b.get('open_threads'):
-            gaps.append(f"扣留项未兑现 {len(b['open_threads'])} 条")
-        if b.get('review_verdict') == 'revise':
-            gaps.append('复核退回，正文尚不可用')
-        elif b.get('review_verdict') is None and b.get('draft_chars'):
-            gaps.append('有正文但未复核——回流前须补一次独立复核')
-
-        rows.append({
-            'unit_id': u['unit_id'],
-            'state': 'done' if not gaps else 'drift',
-            'planned': planned,
-            'actual': {k: b.get(k) for k in ('draft_chars', 'dialogue_ratio',
-                                             'actor_turns', 'event_count',
-                                             'given_lines_landed', 'review_verdict')},
-            'gaps': gaps,
-        })
-
-    # 已回填但计划里没有的单元
-    planned_ids = {u['unit_id'] for u in d.get('units') or []}
-    for uid in backfill:
-        if uid not in planned_ids:
-            rows.append({'unit_id': uid, 'state': 'unplanned', 'planned': None,
-                         'actual': {'draft_chars': backfill[uid].get('draft_chars')},
-                         'gaps': ['回填了计划外单元，需并回计划']})
+        if pending:
+            gaps.append('待批准：' + '、'.join(pending))
+        if threads:
+            gaps.append('给定句待兑现：' + '、'.join(t['line_id'] for t in threads[:3]) +
+                        (f'（共 {len(threads)} 条）' if len(threads) > 3 else ''))
+        state = ('partial' if records else 'missing') if pending else ('drift' if gaps else 'done')
+        rows.append({'unit_id': uid, 'state': state, 'approved_batches': approved_batches,
+                     'pending_batches': pending, 'diagnostic_attempts': len(attempts),
+                     'open_threads': threads,
+                     'planned': {'scenes': u['scene_count'], 'goal': u.get('goal', ''),
+                                 'given_lines': u.get('given_lines', [])},
+                     'actual': ({'draft_chars': sum(b['draft_chars'] for b in records),
+                                 'event_count': sum(b['event_count'] for b in records),
+                                 'head': slot_ref(records[-1])} if records else None),
+                     'gaps': gaps})
     return rows
 
 
-# ---------------------------------------------------------------- 推演
-
 def plan_next(d, count):
-    """按「最后已回填单元之后」推出 count 个候选单元。
-
-    只给结构与问题,不给成品正文。每条都要能被下一次推演继续推进,
-    因此必须带上一单元的未兑现扣留项。
-    """
-    rows = diff(d)
-    done = [r for r in rows if r['state'] in ('done', 'drift')]
-    pending = [r for r in rows if r['state'] == 'missing']
-
-    carried = []
-    backfill = {b['unit_id']: b for b in d.get('backfill') or []}
-    for r in done:
-        b = backfill.get(r['unit_id']) or {}
-        for t in b.get('open_threads') or []:
-            carried.append({'from': r['unit_id'], 'type': 'given_line',
-                            'text': t.get('text'), 'actor_id': t.get('actor_id')})
-
-    last = done[-1]['unit_id'] if done else None
-    last_b = backfill.get(last) if last else None
-
-    out = []
+    require_structure(d)
+    if type(count) is not int or count < 1:
+        raise OutlineError('草案数量必须是正整数')
+    if d['next']:
+        raise OutlineError('已有可编辑草案；不会覆盖，请先编辑并 promote')
+    pending = next_slot(d)
+    if pending:
+        raise OutlineError(f'不能越过待批准批次 {pending[0]}/{pending[1]} 推演新单元')
+    last = d['units'][-1]['unit_id'] if d['units'] else None
+    carried = open_threads(adopted(d))
+    proposals = []
     for i in range(1, count + 1):
-        out.append({
-            'unit_id': f'NEXT-{i}',
-            'status': 'proposed',
-            'after': last,
-            'goal': '',           # 待推演：这一单元要达成什么
-            'conflict': '',
-            'stake': '',
-            'carried': carried if i == 1 else [],
-            'open_questions': [],
-            'note': '按 diff 里的 gaps 与 carried 填入;不得私设世界观,未定的列 open_questions',
-        })
-    return {'after': last, 'carried_from_last': last_b.get('open_threads') if last_b else [],
-            'unplanned_pending': [r['unit_id'] for r in pending], 'proposed': out}
+        proposals.append({'unit_id': f"U{len(d['units']) + i}", 'status': 'proposed',
+                          'after': proposals[-1]['unit_id'] if proposals else last,
+                          'scene_count': 2, 'goal': '', 'conflict': '', 'stake': '',
+                          'given_lines': [], 'carried': carried if i == 1 else [], 'open_questions': []})
+    return {'after': last, 'carried_from_last': carried, 'proposed': proposals}
 
 
-# ---------------------------------------------------------------- CLI
+def promote(d, count=None):
+    require_structure(d)
+    n = len(d['next']) if count is None else count
+    if type(n) is not int or not 1 <= n <= len(d['next']):
+        raise OutlineError('没有足够的草案可转为正式计划')
+    if not nonempty(obj(d.get('premise')).get('mainline')):
+        raise OutlineError('须先补齐 premise.mainline')
+    selected = d['next'][:n]
+    errors, _ = unit_errors(selected, offset=len(d['units']),
+                            preceding=d['units'][-1]['unit_id'] if d['units'] else None, proposals=True)
+    if errors:
+        raise OutlineError('；'.join(errors))
+    promoted = [{**u, 'status': 'planned'} for u in selected]
+    d['units'].extend(promoted)
+    d['next'] = d['next'][n:]
+    return promoted
+
+
+# No run object or arbitrary extra template field is copied to the output.
+PROJECT_KEYS = ('title', 'scene_goal', 'author_rules', 'opening', 'writing_style', 'max_actor_turns',
+                'max_staff_turns', 'para_max_len', 'max_revise_rounds', 'min_dialogue_ratio',
+                'behavior_author', 'pov', 'thought_enabled', 'thought_allow')
+PROJECT_ROWS = {
+    'actors': ('id', 'name', 'public_name', 'profile', 'private_memory'),
+    'facts': ('id', 'text', 'known_by', 'share_with', 'reader_visible'),
+    'initial_events': ('kind', 'speaker_id', 'text', 'visible_to', 'fact_ids', 'reader_visible', 'line_ids'),
+    'staff': ('id', 'name', 'kind', 'brief'),
+    'given_lines': ('id', 'actor_id', 'text', 'note', 'deferred'),
+}
+
+
+def project_from_template(d, template, *, unit=None, batch=None):
+    from workbench.engine import validate_project
+
+    require_structure(d)
+    pending = next_slot(d)
+    if not pending:
+        raise OutlineError('没有待执行批次；请先建立或 promote 计划单元')
+    uid, bid = pending
+    if (unit is not None and unit != uid) or (batch is not None and batch != bid):
+        raise OutlineError(f'下一待执行批次是 {uid}/{bid}，不得跳过')
+
+    def pick(source, keys):
+        return {k: copy.deepcopy(source[k]) for k in keys if k in source}
+
+    def rows(source, key, keys):
+        value = source[key]
+        if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
+            raise OutlineError(f'模板 {key} 必须是对象数组')
+        return [pick(row, keys) for row in value]
+
+    if not isinstance(template, dict):
+        raise OutlineError('项目模板必须是 JSON 对象')
+    project = pick(template, PROJECT_KEYS)
+    for key, keys in PROJECT_ROWS.items():
+        if key in template:
+            project[key] = rows(template, key, keys)
+    if 'style_rules' in template:
+        style = template['style_rules']
+        if not isinstance(style, dict):
+            raise OutlineError('模板 style_rules 必须是对象')
+        project['style_rules'] = pick(style, ('scene_allow',))
+        for key, fields in {'molds': ('id', 'pattern', 'label', 'per_1000'), 'tics': ('word', 'label')}.items():
+            if key in style:
+                project['style_rules'][key] = rows(style, key, fields)
+
+    continuity = {'workflow_id': d['workflow_id'], 'unit_id': uid, 'batch_id': bid}
+    if d['sandbox']:
+        continuity['sandbox'] = True
+    if d['approved_head']:
+        continuity['parent'] = parent_ref(d['approved_head'])
+    project['continuity'] = continuity
+    project = validate_project(project)
+
+    # Do not register absent facts or teach newly present / unauthorized actors.
+    # Fact text must match, not just IDs. Explicit template seeds/visibility stay intact.
+    known = {}
+    for b in adopted(d):
+        for fact in b['state_changes']['fact_registry']:
+            key = (fact['fact_id'], fact['text_sha256'])
+            known.setdefault(key, {}).update(dict.fromkeys(fact['known_by']))
+    for fact in project['facts']:
+        key = (fact['id'], digest(fact['text']))
+        allowed = set(fact['share_with']) | set(fact['known_by'])
+        fact['known_by'].extend(a for a in known.get(key, {}) if a in allowed and a not in fact['known_by'])
+    return project
+
 
 def cmd_init(a):
-    if Path(a.out).exists() and not a.force:
-        raise SystemExit(f'{a.out} 已存在；加 --force 覆盖')
-    save(a.out, blank(a.workflow, a.title))
-    print(f'已建立 {a.out}')
+    if not valid_workflow(a.workflow):
+        raise OutlineError('workflow 须为 1–120 个字母、数字、下划线或短横线')
+    write_json(a.out, blank(a.workflow, a.title, sandbox=a.sandbox), overwrite=a.force)
+    print(f'已建立 {a.out}' + ('（沙盒）' if a.sandbox else ''))
+    return 0
 
 
 def cmd_add(a):
     d = load(a.outline)
-    nums = [int(m.group(1)) for u in d['units']
-            if (m := re.search(r'(\d+)$', u['unit_id']))]
-    nxt = (max(nums) + 1) if nums else 1
-    d['units'].append({'unit_id': f'U{nxt}', 'scene_count': a.scenes,
-                       'goal': a.goal or '', 'conflict': '', 'stake': '',
-                       'given_lines': [], 'status': 'planned'})
+    require_structure(d)
+    if d['next']:
+        raise OutlineError('已有候选单元；不得用 add 覆盖其编号，请先处理草案')
+    if a.scenes < 1:
+        raise OutlineError('场景数必须是正整数')
+    uid = next_unit_id(d['units'])
+    d['units'].append({'unit_id': uid, 'scene_count': a.scenes, 'goal': a.goal,
+                       'conflict': '', 'stake': '', 'given_lines': [], 'status': 'planned'})
     save(a.outline, d)
-    print(f'已添加 U{nxt}（{a.scenes} 场景）')
+    print(f'已添加 {uid}（{a.scenes} 场景）')
+    return 0
 
 
 def cmd_check(a):
-    d = load(a.outline)
-    errors, warnings = check(d)
+    errors, warnings = check(load(a.outline))
     for w in warnings:
         print(f'警告 {w}')
     for e in errors:
         print(f'错误 {e}')
-    if errors:
-        print(f'\n{len(errors)} 项错误'); return 1
-    print(f'通过（{len(warnings)} 项警告）'); return 0
+    print(f'{len(errors)} 项错误' if errors else f'通过（{len(warnings)} 项警告）')
+    return int(bool(errors))
 
 
 def cmd_fill(a):
     d = load(a.outline)
-    run = json.loads(Path(a.run).read_text(encoding='utf-8'))
-    record = backfill_from_run(run, a.unit)
-    d['backfill'] = [b for b in d['backfill'] if b['unit_id'] != a.unit]
-    d['backfill'].append(record)
-    save(a.outline, d)
-    landed = record['given_lines_landed']
-    print(f"{a.unit} 已回填：{record['draft_chars']} 字，对白 {record['dialogue_ratio']:.1%}，"
-          f"给定句 {landed['landed']}/{landed['total']}，复核 {record['review_verdict']}")
-    if record['open_threads']:
-        print(f"  未兑现扣留 {len(record['open_threads'])} 条")
+    record, changed = fill(d, read_json(a.run), a.unit, batch=a.batch, allow_dry=a.allow_dry)
+    if changed:
+        save(a.outline, d)
+    if record['disposition'] != 'approved':
+        print(f"{a.unit} 仅保留诊断：{record['reason']}（批准头未变）")
+        return 1
+    lines = record['given_lines_landed']
+    print(f"{a.unit}/{record['batch_id']} 已批准回填：{record['draft_chars']} 字，"
+          f"给定句 {lines['landed']}/{lines['total']}")
     return 0
 
 
 def cmd_diff(a):
     d = load(a.outline)
-    rows = diff(d)
-    for r in rows:
-        mark = {'done': '✓', 'drift': '≠', 'missing': '·', 'unplanned': '?'}[r['state']]
-        print(f"{mark} {r['unit_id']}", end='')
-        if r['actual'] and r['actual'].get('draft_chars'):
-            print(f"  {r['actual']['draft_chars']} 字", end='')
-        if r['gaps']:
-            print('  ' + '；'.join(r['gaps'][:2]), end='')
+    if a.json:
+        print(json.dumps(diff(d), ensure_ascii=False, indent=2))
+        return 0
+    for row in diff(d):
+        mark = {'done': '✓', 'drift': '≠', 'missing': '·', 'partial': '◐'}[row['state']]
+        print(f"{mark} {row['unit_id']}", end='')
+        if row['actual']:
+            print(f"  {row['actual']['draft_chars']} 字", end='')
+        if row['gaps']:
+            print('  ' + '；'.join(row['gaps']), end='')
+        if row['diagnostic_attempts']:
+            print(f"  （诊断尝试 {row['diagnostic_attempts']} 条）", end='')
         print()
-    drift = [r for r in rows if r['state'] == 'drift']
-    if drift:
-        print(f"\n{len(drift)} 个单元与计划有偏差——这些是下一次推演的输入")
     return 0
 
 
@@ -366,59 +624,72 @@ def cmd_next(a):
     plan = plan_next(d, a.units)
     d['next'] = plan['proposed']
     save(a.outline, d)
-    print(f"已完成单元：{plan['after'] or '无'}")
-    if plan['unplanned_pending']:
-        print(f"待回填：{'、'.join(plan['unplanned_pending'])}")
-    if plan['carried_from_last']:
-        print(f"须带入下一单元：{len(plan['carried_from_last'])} 条未兑现扣留")
-        for t in plan['carried_from_last'][:3]:
-            print(f"  - {t.get('text', '')[:40]}")
-    print(f"\n已提出 {len(plan['proposed'])} 个后续单元草案，待确认：")
-    for p in plan['proposed']:
-        print(f"  {p['unit_id']}" + (f"（承接 {p['after']}）" if p['after'] else ''))
-    print('\n草案只含结构位；填完后用 check 校验，再进场景卡。')
+    print('候选单元：' + '、'.join(p['unit_id'] for p in d['next']))
+    print('草案只含结构位；填完后用 check 校验并显式 promote。')
+    return 0
+
+
+def cmd_promote(a):
+    d = load(a.outline)
+    promoted = promote(d, a.units)
+    save(a.outline, d)
+    print('已纳入计划：' + '、'.join(u['unit_id'] for u in promoted))
+    return 0
+
+
+def cmd_project(a):
+    d = load(a.outline)
+    project = project_from_template(d, read_json(a.template), unit=a.unit, batch=a.batch)
+    write_json(a.out, project)
+    c = project['continuity']
+    print(f"已生成 {c['unit_id']}/{c['batch_id']} 工作台项目：{a.out}")
     return 0
 
 
 def main():
-    ap = argparse.ArgumentParser(description='剧情大纲：建立／回填／继续推演')
+    ap = argparse.ArgumentParser(description='剧情大纲：批准回填、推演及接续工作台项目')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
-    p = sub.add_parser('init', help='建立空大纲')
+    def command(name, help_text, func, *, outline_path=True):
+        p = sub.add_parser(name, help=help_text)
+        if outline_path:
+            p.add_argument('--outline', required=True)
+        p.set_defaults(func=func)
+        return p
+
+    p = command('init', '建立空大纲', cmd_init, outline_path=False)
     p.add_argument('--workflow', required=True)
     p.add_argument('--title', required=True)
     p.add_argument('--out', required=True)
     p.add_argument('--force', action='store_true')
-    p.set_defaults(func=cmd_init)
-
-    p = sub.add_parser('add', help='追加一个计划单元')
-    p.add_argument('--outline', required=True)
+    p.add_argument('--sandbox', action='store_true', help='独立于正式链的 dry 试跑大纲')
+    p = command('add', '追加计划单元', cmd_add)
     p.add_argument('--scenes', type=int, default=2)
     p.add_argument('--goal', default='')
-    p.set_defaults(func=cmd_add)
-
-    p = sub.add_parser('check', help='校验大纲')
-    p.add_argument('--outline', required=True)
-    p.set_defaults(func=cmd_check)
-
-    p = sub.add_parser('fill', help='用运行记录回填一个单元')
-    p.add_argument('--outline', required=True)
+    command('check', '校验大纲及可编辑草案', cmd_check)
+    p = command('fill', '保留运行尝试；仅通过证据与接续校验者可推进', cmd_fill)
     p.add_argument('--run', required=True, help='工作台运行 JSON')
     p.add_argument('--unit', required=True)
-    p.set_defaults(func=cmd_fill)
-
-    p = sub.add_parser('diff', help='计划与实际对比')
-    p.add_argument('--outline', required=True)
-    p.set_defaults(func=cmd_diff)
-
-    p = sub.add_parser('next', help='推演后续单元草案')
-    p.add_argument('--outline', required=True)
+    p.add_argument('--batch', help='预期批次（须与工作台项目相同）')
+    p.add_argument('--allow-dry', action='store_true', help='只在沙盒大纲接受已批准的 dry 产物')
+    p = command('diff', '计划与已批准实际对比', cmd_diff)
+    p.add_argument('--json', action='store_true')
+    p = command('next', '生成不跳批的后续可编辑草案', cmd_next)
     p.add_argument('--units', type=int, default=1)
-    p.set_defaults(func=cmd_next)
-
+    p = command('promote', '显式将草案转为计划', cmd_promote)
+    p.add_argument('--units', type=int, help='转正草案的前 N 个，默认全部')
+    p = command('project', '用显式模板生成下一待执行批次项目', cmd_project)
+    p.add_argument('--template', required=True)
+    p.add_argument('--out', required=True)
+    p.add_argument('--unit')
+    p.add_argument('--batch')
     a = ap.parse_args()
-    sys.exit(a.func(a))
+    try:
+        return a.func(a)
+    except (OSError, ValueError) as exc:
+        print(f'错误 {exc}', file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
