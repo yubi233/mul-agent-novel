@@ -16,8 +16,12 @@ const KIND = { cognition: '认知复查', controller: '调度决定', actor: '�
 const statusLabel = (status) => STATUS[status] || '未记录';
 const kindLabel = (kind) => KIND[kind] || '未记录';
 
+const TAG_CLASS = { approved: 'approved', legacy_pass: 'legacy-pass', legacy_revise: 'legacy-revise' };
+
 function approvalLabel(demo) {
   if (demo.approval_status === 'approved') return '已批准';
+  if (demo.approval_status === 'legacy_pass') return '历史记录 · 复核通过';
+  if (demo.approval_status === 'legacy_revise') return '历史记录 · 复核退回';
   if (demo.status === 'error') return '运行失败 · 无批准稿';
   if (demo.approval_status === 'legacy_unverified') return '历史记录 · 未核验';
   return '无批准稿';
@@ -32,9 +36,19 @@ function reviewLabel(demo) {
 function noDraftReason(demo) {
   if (demo.status === 'error') return '运行失败，未交付批准正文。这里只回放留存的任务元数据。';
   if (demo.approval_status === 'legacy_unverified') {
-    return '这条历史记录没有可核验的批准链；旧复核结果不是当前版本的批准证据。不展示正文或来源归因。';
+    return '这条历史记录没有留存正文，也没有可核验的批准链。只回放任务元数据。';
   }
   return '未找到可核验的批准产物。不展示正文或来源归因。';
+}
+
+// 历史正文：当时确实有稿、也有复核结论，但没有当前门禁的版本批准链。
+// 正文照原样展示，标题栏写明它是什么，不冒充已批准终稿。
+const HISTORICAL = new Set(['legacy_pass', 'legacy_revise']);
+function historicalNote(demo) {
+  if (demo.approval_status === 'legacy_pass') {
+    return '这条记录留有当时的复核「通过」，但它产生于版本门禁之前：没有稿件哈希、事件快照与可核验的批准链，因此不标为已批准终稿。';
+  }
+  return '这条记录留有当时的复核「退回修改」：正文按原样保留，作为未通过样本展示，不是交付稿。';
 }
 
 async function fetchData(filename) {
@@ -65,7 +79,7 @@ async function boot() {
       const date = demo.created_at?.slice(0, 10) || '日期未记录';
       const chars = demo.draft_chars == null ? '' : ` · ${demo.draft_chars} 字`;
       button.append(el('span', 'meta', `${demo.task_count} 任务 · ${date}${chars}`));
-      button.append(el('span', `tag ${demo.approval_status === 'approved' ? 'approved' : ''}`, approvalLabel(demo)));
+      button.append(el('span', `tag ${TAG_CLASS[demo.approval_status] || ''}`, approvalLabel(demo)));
       button.addEventListener('click', () => load(demo.id, button));
       list.append(button);
     }
@@ -153,6 +167,14 @@ function buildDraft(demo) {
   const proof = $('#proof');
   body.replaceChildren();
   proof.replaceChildren();
+  if (HISTORICAL.has(demo.approval_status) && typeof demo.draft === 'string' && demo.draft) {
+    // 历史正文没有经过版本门禁，因此不做逐句来源标注：没有可核验的证据链，
+    // 任何标色都会把「推测」当成「证据」展示。
+    $('#draft-hint').textContent = demo.approval_status === 'legacy_pass' ? '当时的通过稿' : '当时的退回稿';
+    body.append(el('p', 'muted note', historicalNote(demo)));
+    body.append(el('div', 'prose', demo.draft));
+    return;
+  }
   if (demo.approval_status !== 'approved' || !demo.approval || typeof demo.draft !== 'string') {
     $('#draft-hint').textContent = '未公开';
     body.append(el('p', 'muted', noDraftReason(demo)));

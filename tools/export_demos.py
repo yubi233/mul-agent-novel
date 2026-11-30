@@ -27,21 +27,18 @@ SCHEMA_VERSION = 2
 # Full run IDs and reviewed display labels. Add a record here deliberately;
 # a successful review makes a draft deliverable, not automatically public.
 PICK = {
-    '313f57f578a3403d954039557e6175c3': '接口联调 · 串行交接',
-    '345551600b544001b1535ae08aca723f': '斗罗奶龙 · B1',
-    '5aa5d39df0f144b5a01b4e8eae36986d': '斗罗奶龙 · B2–B4 连写',
-    '68998d41e0d9474eb2cdfee52f32febd': '鹅城 · 一碗凉粉（首跑）',
-    '739312df6cb046aab669295aeacf7928': '火影试验场 · N02-B1 (v8)',
-    '8779c7aca02c40398d7771a3647a4311': '火影试验场 · N02-B2',
+    # 当前门禁工作流产出的真实批准稿（有版本链、哈希与逐句证据）。
+    'bb3d6279b5504f5a9b0adf0add77705a': '火影试验场 · N03-B1（桥成之后）',
+    # 斗罗样本（gemini-3.8-flash，版本门禁之前）：留当时的正文与复核结论，
+    # 按结论如实标注，不参与「已批准」。
+    '345551600b544001b1535ae08aca723f': '斗罗奶龙 · B1（历史样本 · 通过）',
+    '9dfb77d950f04cc2989d30dd98a04f58': '斗罗奶龙 · B1 v2（历史样本 · 退回）',
+    '5aa5d39df0f144b5a01b4e8eae36986d': '斗罗奶龙 · B2–B4 连写（历史样本 · 退回）',
+    # 一碗凉粉首跑：有完整主写与复核链，结论是退回（主写替角色加了剖腹动作、
+    # 改了标点并句）。作为未通过样本展示，不是交付稿。
+    '68998d41e0d9474eb2cdfee52f32febd': '鹅城 · 一碗凉粉（首跑 · 复核退回）',
+    # 失败轨迹：原始失败状态保留，不补造正文。
     '9244fb15176c453c963192d46aa8c0fd': '鹅城 · 一碗凉粉（失败记录）',
-    '9386222ed95745258e2d987020e3cbb3': '火影试验场 · N02-B1 (v6)',
-    '9dfb77d950f04cc2989d30dd98a04f58': '斗罗奶龙 · B1 (v2)',
-    'ae7005edf80c40c09e2c9b5f8e79c94f': '火影试验场 · N02-B1 (v11)',
-    'b33c3bd63f84471893d0d112291039c3': '火影试验场 · N02-B1 (v10)',
-    'bc086c6cc9ce43ae91d678dd2f78dbde': '火影试验场 · N02-B1 (v2)',
-    'daaaeb84c55c4693b8c59a56cf41440d': '火影试验场 · N02-B1 (v3)',
-    'ec385c6254db4c01b69e0e2ae0900fab': '火影试验场 · N02-B1 (v9)',
-    'fb3fa1bfa41545bfaab67d68eb224c3e': '火影试验场 · N02-B1 (v4)',
 }
 FAILURE_ID = '9244fb15176c453c963192d46aa8c0fd'
 # Pin to the original failed record, never to a subsequently hand-edited copy.
@@ -66,7 +63,9 @@ TASK_KINDS = ('controller', 'actor', 'staff', 'writer', 'reviewer', 'segmenter')
 STOP_REASONS = ('end_turn', 'stop', 'max_tokens', 'length', 'stop_sequence', 'tool_use', 'tool_calls')
 ROLES = ('串行调度', '角色', '设定交代', '连续成文', '独立检查', '段落整理')
 TIME_RE = r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})'
-ID_RE = {'task': r'T[0-9]{3,9}', 'event': r'E[0-9]{3,9}', 'draft': r'D[0-9]{1,9}'}
+ID_RE = {'task': r'T[0-9]{3,9}', 'event': r'E[0-9]{3,9}', 'draft': r'D[0-9]{1,9}',
+         # 给定句 ID 由作者定义（L2、L001 都合法）；只要求它是个短而干净的标识。
+         'line': r'[A-Za-z][A-Za-z0-9_-]{0,15}'}
 
 
 def one_of(value, values):
@@ -162,35 +161,52 @@ def public_evidence(item, tasks, events, aliases):
                 task_by_id[source]['agent_id'] != actor):
             source = None
         # A project can use arbitrary line labels. Keep the canonical ones only.
-        line_links.append({'line_id': matched(link['line_id'], r'L[0-9]{3,9}'), 'event_id': eid,
+        line_links.append({'line_id': matched(link['line_id'], ID_RE['line']), 'event_id': eid,
                            'actor_id': actor, 'start': start, 'end': end, 'source_task_id': source})
     return {'draft_id': draft_id, 'sha256': sha, 'writer_task_id': writer, 'reviewer_task_id': reviewer,
             'segmenter_task_id': segmenter, 'event_ids': event_ids, 'line_links': line_links}
 
 
-def build(run, *, legacy=False):
-    """Return only public fields; legacy input is always metadata-only."""
+def build(run, *, legacy=False, label=None):
+    """Return only public fields. `label` is for tests; production always uses PICK."""
     rid = run['id']
-    label = PICK[rid]
+    label = label or PICK[rid]
     agents, aliases = public_agents(rows(run.get('agents')))
     tasks = [public_task(task, aliases) for task in rows(run.get('tasks'))]
     tasks.sort(key=lambda task: (task['seq'] is None, task['seq'] or 0))
     events = rows(run.get('events'))
     item = None if legacy or rid == FAILURE_ID or run.get('mode') != 'live' else approved_artifact(run)
     evidence = public_evidence(item, tasks, events, aliases) if item is not None else None
-    draft = item['text'] if evidence is not None else None
     verdict = run.get('review_verdict') if legacy else None
     review = run.get('review')
     if isinstance(review, dict):
         verdict = review.get('verdict')
-    approval_status = 'legacy_unverified' if legacy or run.get('workflow_version') is None else 'unapproved'
+    # 门禁之前的记录（workflow_version 为空）可以带正文，但只能按它当时的复核
+    # 结论如实标注：pass 记 legacy_pass、revise 记 legacy_revise。两者都没有可核验
+    # 的版本批准链，正文属历史展示，不等于当前门禁意义上的终稿。
+    #
+    # 门禁之后（有 workflow_version）却没拿到批准链的记录一律不发布正文：那是
+    # 当前工作流判过不合格的稿，不能靠「它存在」就当成可读样本。
+    pre_gate = run.get('workflow_version') is None
+    historical_draft = None
+    if pre_gate and item is None and isinstance(run.get('draft'), str) and run['draft']:
+        historical_draft = run['draft']
+    draft = item['text'] if evidence is not None else historical_draft
+    if evidence is not None:
+        approval_status = 'approved'
+    elif historical_draft is not None and one_of(verdict, ('pass', 'revise')):
+        approval_status = 'legacy_pass' if verdict == 'pass' else 'legacy_revise'
+    elif pre_gate or legacy:
+        approval_status = 'legacy_unverified'
+    else:
+        approval_status = 'unapproved'
     return {
         'schema_version': SCHEMA_VERSION,
         'id': rid,
         'label': label,
         'mode': 'live',
         'status': one_of(run.get('status'), RUN_STATES),
-        'approval_status': 'approved' if evidence is not None else approval_status,
+        'approval_status': approval_status,
         'model': one_of(run.get('model'), MODELS),
         'created_at': public_time(run.get('created_at')),
         'updated_at': public_time(run.get('updated_at')),
@@ -224,26 +240,33 @@ def read_record(directory, rid, *, legacy=False):
     return data
 
 
+# 展示顺序的分组：当前门禁的批准稿 > 历史复核通过 > 其余（未核验/退回）> 失败记录。
+GROUP = {'approved': 0, 'legacy_pass': 1, 'legacy_revise': 2, 'unapproved': 2, 'legacy_unverified': 2}
+
+
 def ordered(demos):
     # Stable sort: state group, newest first by actual instant, then full ID.
     demos = sorted(demos, key=lambda demo: demo['id'])
     demos.sort(key=lambda demo: timestamp(demo['created_at']), reverse=True)
-    demos.sort(key=lambda demo: 0 if demo['approval_status'] == 'approved' else 2 if demo['status'] == 'error' else 1)
+    demos.sort(key=lambda demo: 3 if demo['status'] == 'error' else GROUP.get(demo['approval_status'], 2))
     return demos
 
 
-def export(src, out, legacy):
+def export(src, out, legacy, labels=None):
+    labels = PICK if labels is None else labels
     if src.resolve().is_relative_to(out.resolve()):
         raise ValueError('The private input directory cannot be inside the public output directory.')
     demos = []
-    for rid in sorted(PICK):
+    # `labels` lets tests exercise the pipeline with their own fixtures; the CLI
+    # and every real export use the reviewed PICK allowlist.
+    for rid in sorted(labels):
         run = read_record(src, rid)
         if run is not None:
-            demos.append(build(run))
+            demos.append(build(run, label=labels[rid]))
         elif legacy is not None:
             run = read_record(legacy, rid, legacy=True)
             if run is not None:
-                demos.append(build(run, legacy=True))
+                demos.append(build(run, legacy=True, label=labels[rid]))
     demos = ordered(demos)
     summary = ('id', 'label', 'status', 'approval_status', 'model', 'created_at', 'agent_count', 'task_count',
                'event_count', 'draft_chars', 'review_verdict', 'fanfic_note')

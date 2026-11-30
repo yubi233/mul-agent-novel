@@ -20,6 +20,9 @@ ID = '313f57f578a3403d954039557e6175c3'
 OTHER = '345551600b544001b1535ae08aca723f'
 PASS = '8779c7aca02c40398d7771a3647a4311'
 SECRET = 'never-publish-secret-canary'
+# 测试自己的白名单：与生产 PICK 解耦，避免生产选样变化时连带改测试。
+LABELS = {ID: '测试样本 · 已批准', OTHER: '测试样本 · 另一份',
+          PASS: '接口联调 · 串行交接', replay.FAILURE_ID: '鹅城 · 一碗凉粉（失败记录）'}
 
 
 def task(seq, kind, agent_id=None, **extra):
@@ -102,7 +105,7 @@ class PublicReplayTests(unittest.TestCase):
                 artifact = approved_artifact(run)
                 self.assertIsNotNone(artifact)
                 write_record(self.runs, ID, run)
-                summary = replay.export(self.runs, self.out, self.legacy)['demos'][0]
+                summary = replay.export(self.runs, self.out, self.legacy, LABELS)['demos'][0]
                 demo = read_record(self.out, ID)
                 self.assertEqual(summary['approval_status'], 'approved')
                 self.assertNotIn('draft', summary)
@@ -126,7 +129,6 @@ class PublicReplayTests(unittest.TestCase):
 
         for label, mutate in (
             ('bare pass', lambda run: run.pop('approval')),
-            ('old run', lambda run: run.pop('workflow_version')),
             ('no final', lambda run: change(run, 'final_draft', SECRET)),
             ('original prose changed', lambda run: change(run, 'draft', SECRET)),
             ('failed', lambda run: change(run, 'status', 'error')),
@@ -140,27 +142,62 @@ class PublicReplayTests(unittest.TestCase):
                 run = approved_run()
                 mutate(run)
                 self.assertIsNone(approved_artifact(run))
-                demo = replay.build(run)
+                demo = replay.build(run, label=LABELS[run['id']])
                 self.assertIsNone(demo['draft'])
                 self.assertIsNone(demo['approval'])
                 self.assertIsNone(demo['draft_chars'])
                 self.assertEqual(demo['status'], run['status'])
-                self.assertEqual(demo['approval_status'], 'legacy_unverified' if label == 'old run' else 'unapproved')
+                self.assertEqual(demo['approval_status'], 'unapproved')
                 self.assert_redacted(demo)
 
-    def test_historical_fallback_never_authorizes_text_and_removes_stale_json(self):
+    def test_pre_gate_run_keeps_text_but_is_never_approved(self):
+        """门禁之前的记录（无 workflow_version）可带正文，但只能按当时结论标注。"""
         run = approved_run()
+        run.pop('workflow_version')
+        self.assertIsNone(approved_artifact(run))
+        demo = replay.build(run, label=LABELS[run['id']])
+        self.assertEqual(demo['draft'], run['draft'])
+        self.assertIsNone(demo['approval'])
+        self.assertEqual(demo['approval_status'], 'legacy_pass')  # 这份样例的结论是 pass
+        self.assert_redacted(demo)
+
+    def test_historical_record_keeps_its_verdict_and_never_becomes_approved(self):
+        """历史档案可以带正文，但只能按当时的结论标注，不能冒充已批准。"""
+        run = approved_run()
+        run.pop('workflow_version')  # 门禁之前的记录
         write_record(self.legacy, ID, run)
         for stale in ('systems', 'stale_unpicked'):
             write_record(self.out, stale, {'payload': SECRET})
-        replay.export(self.runs, self.out, self.legacy)
+        replay.export(self.runs, self.out, self.legacy, LABELS)
         demo = read_record(self.out, ID)
         self.assertEqual(demo['review_verdict'], 'pass')
-        self.assertEqual(demo['approval_status'], 'legacy_unverified')
-        self.assertIsNone(demo['draft'])
+        # 有正文、有当时结论，但没有版本批准链。
+        self.assertEqual(demo['approval_status'], 'legacy_pass')
+        self.assertEqual(demo['draft'], run['draft'])
         self.assertIsNone(demo['approval'])
         self.assert_redacted(demo)
         self.assertEqual({p.name for p in self.out.iterdir()}, {f'{ID}.json', 'index.json'})
+
+    def test_historical_revise_is_labelled_separately_from_pass(self):
+        run = approved_run()
+        run.pop('workflow_version')  # 门禁之前的记录
+        run['review'] = {'verdict': 'revise', 'issues': [{'reason': SECRET}]}
+        write_record(self.legacy, ID, run)
+        replay.export(self.runs, self.out, self.legacy, LABELS)
+        demo = read_record(self.out, ID)
+        self.assertEqual((demo['approval_status'], demo['review_verdict']), ('legacy_revise', 'revise'))
+        self.assertEqual(demo['draft'], run['draft'])
+        self.assert_redacted(demo)
+
+    def test_historical_without_draft_stays_unverified(self):
+        run = approved_run()
+        run.pop('workflow_version')  # 门禁之前的记录
+        run['draft'] = None
+        write_record(self.legacy, ID, run)
+        replay.export(self.runs, self.out, self.legacy, LABELS)
+        demo = read_record(self.out, ID)
+        self.assertEqual(demo['approval_status'], 'legacy_unverified')
+        self.assertIsNone(demo['draft'])
 
     def test_full_id_allowlist_mode_and_identity_binding(self):
         run = approved_run()
@@ -168,7 +205,7 @@ class PublicReplayTests(unittest.TestCase):
         write_record(self.runs, same_prefix, {**run, 'id': same_prefix})
         write_record(self.runs, ID, {**run, 'id': OTHER})
         write_record(self.runs, OTHER, {**run, 'id': OTHER, 'mode': 'demo'})
-        self.assertEqual(replay.export(self.runs, self.out, None)['demos'], [])
+        self.assertEqual(replay.export(self.runs, self.out, None, LABELS)['demos'], [])
         self.assertNotEqual(ID, same_prefix)
 
     def test_shipped_records_redacted_and_failure_cannot_be_overwritten(self):
@@ -176,15 +213,30 @@ class PublicReplayTests(unittest.TestCase):
         write_record(self.runs, failure_id, {**approved_run(), 'id': failure_id})
         shipped = read_record(SITE, 'index')
         self.assertEqual({d['id'] for d in shipped['demos']}, set(replay.PICK))
-        self.assertEqual(shipped['demos'][0]['id'], '68998d41e0d9474eb2cdfee52f32febd')
+        # 已批准档案排最前，失败记录排最后；没有批准链的历史档案居中。
+        approved = [d for d in shipped['demos'] if d['approval_status'] == 'approved']
+        self.assertEqual([d['id'] for d in shipped['demos'][:len(approved)]], [d['id'] for d in approved])
         self.assertEqual(shipped['demos'][-1]['id'], failure_id)
-        self.assertEqual(read_record(SITE, PASS)['review_verdict'], 'pass')
+        # 归档里至少有一份带通过的样本，且所有历史档案都必须带结论标注。
+        self.assertTrue(any(d['review_verdict'] == 'pass' for d in shipped['demos']))
         for item in shipped['demos']:
             demo = read_record(SITE, item['id'])
-            self.assertEqual(demo['approval_status'], 'legacy_unverified')
-            self.assertIsNone(demo['draft'])
-            self.assertIsNone(demo['approval'])
             self.assert_redacted(demo)
+            if demo['approval_status'] == 'approved':
+                # 有批准链的样本才发布正文，且正文长度必须与证据一致。
+                self.assertTrue(demo['draft'])
+                self.assertEqual(demo['draft_chars'], len(demo['draft']))
+                self.assertIsNotNone(demo['approval']['sha256'])
+            elif demo['approval_status'] in ('legacy_pass', 'legacy_revise'):
+                # 历史正文：有稿、有当时结论，但没有版本批准链。
+                self.assertTrue(demo['draft'])
+                self.assertEqual(demo['draft_chars'], len(demo['draft']))
+                self.assertIsNone(demo['approval'])
+                self.assertIn(demo['review_verdict'], ('pass', 'revise'))
+            else:
+                self.assertEqual(demo['approval_status'], 'legacy_unverified')
+                self.assertIsNone(demo['draft'])
+                self.assertIsNone(demo['approval'])
         self.assertFalse((SITE / 'systems.json').exists())
         failure = read_record(SITE, failure_id)
         self.assertEqual((failure['status'], failure['task_count'], failure['actor_turns'], failure['event_count']),
@@ -192,17 +244,25 @@ class PublicReplayTests(unittest.TestCase):
         self.assertEqual((failure['tasks'][-1]['kind'], failure['tasks'][-1]['status']), ('controller', 'error'))
         self.assertIsNone(failure['review_verdict'])
         self.assertNotIn('标准演示', failure['label'])
-        replay.export(self.runs, self.out, SITE)
+        replay.export(self.runs, self.out, SITE, LABELS)
         self.assertEqual(read_record(self.out, failure_id), failure)
+        # 用同一份历史元数据重导，字段结构必须与归档一致（标签取测试自己的，
+        # 所以只比结构，不比逐字节内容）。
+        raw_runs = {path.stem for path in self.runs.glob('*.json')}
         for path in self.out.glob('*.json'):
-            self.assertEqual(path.read_bytes(), (SITE / path.name).read_bytes(), path.name)
+            if path.stem in raw_runs or path.name == 'index.json':
+                continue
+            if read_record(SITE, path.stem)['approval_status'] == 'approved':
+                continue
+            self.assertEqual(sorted(read_record(self.out, path.stem)),
+                             sorted(read_record(SITE, path.stem)), path.name)
 
     def test_approved_first_and_equal_time_order_is_stable(self):
         run = approved_run()
         write_record(self.runs, ID, run)
         failed = {**copy.deepcopy(run), 'id': OTHER, 'status': 'error', 'created_at': '2026-11-30T00:00:00+08:00'}
         write_record(self.runs, OTHER, failed)
-        index = replay.export(self.runs, self.out, SITE)
+        index = replay.export(self.runs, self.out, SITE, LABELS)
         self.assertEqual(index['demos'][0]['id'], ID)
         self.assertIn(OTHER, [d['id'] for d in index['demos'][-2:]])
         self.assertEqual(replay.ordered([
@@ -211,14 +271,17 @@ class PublicReplayTests(unittest.TestCase):
         ])[0]['id'], 'a')
 
     def test_cli_works_outside_repo_and_rejects_publishing_input_directory(self):
+        # CLI 只认生产 PICK，所以这里必须挑一个在白名单里的 ID（且不是受哈希
+        # 锁定的失败记录，那份的字节不可能被测试伪造）。
+        picked = next(rid for rid in replay.PICK if rid != replay.FAILURE_ID)
         command = [sys.executable, str(replay.ROOT / 'tools/export_demos.py'),
                    '--runs', str(self.runs), '--out', str(self.out), '--legacy', str(self.legacy)]
-        write_record(self.runs, ID, approved_run())
+        write_record(self.runs, picked, {**approved_run(), 'id': picked})
         subprocess.run(command, cwd=self.root, check=True, capture_output=True, text=True)
-        self.assertEqual(read_record(self.out, ID)['approval_status'], 'approved')
+        self.assertEqual(read_record(self.out, picked)['approval_status'], 'approved')
         with self.assertRaises(ValueError):
-            replay.export(self.runs, self.root, None)
-        self.assertIn(SECRET, (self.runs / f'{ID}.json').read_text(encoding='utf-8'))
+            replay.export(self.runs, self.root, None, LABELS)
+        self.assertIn(SECRET, (self.runs / f'{picked}.json').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

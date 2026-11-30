@@ -114,6 +114,11 @@ a { color: var(--teal); }
   background: var(--amber-wash); color: #77541a;
 }
 .demo-item .tag.approved { background: var(--teal-wash); color: var(--teal-deep); }
+/* 历史通过：有正文但没有门禁链，用较低饱和的绿，与真正的「已批准」区分。 */
+.demo-item .tag.legacy-pass { background: #eef2e6; color: #56653c; }
+.demo-item .tag.legacy-revise { background: #f3e9e7; color: #7d4038; }
+/* 历史正文前面的说明，不能让人误以为这是通过稿。 */
+.draft .note { padding: 10px 12px; margin: 0 0 14px; border-left: 3px solid var(--line-dark); background: var(--paper); }
 
 /* ---------- 舞台 ---------- */
 .stage { padding: 22px 26px 60px; min-width: 0; }
