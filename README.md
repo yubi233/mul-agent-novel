@@ -1,10 +1,13 @@
 # 多 agent 协作写小说
 
-一套可运行、可审计的**多 agent 小说创作流水线**：先用模式卡把故事结构推演到场景卡，再让每个角色由独立 agent 扮演，主控按真实互动决定谁开口，主写把已采用的事件写成连贯正文，独立复核检查事实与逐字纪律。**每个字都能查到是谁写的。**
+一套可运行、可审计的**多 agent 小说创作流水线**：先用模式卡把故事结构推演到场景卡，再让每个角色由独立 agent 扮演，主控按互动决定谁开口，主写把已采用的事件组织成正文，独立复核检查事实与逐字纪律。可核验的来源会明确标出；没有证据的文字不强行归因。
 
-[**▶ 打开在线回放**](https://yubi233.github.io/mul-agent-novel/) — 13 次真实运行记录，按时序播放，正文按 agent 标色。
+- **在线回放**：https://yubi233.github.io/mul-agent-novel/
+- **源码仓库**：https://github.com/yubi233/mul-agent-novel
 
-> **关于演示内容**：回放里的正文是同人二创（火影忍者、斗罗大陆），仅作技术能力展示，非商业用途。仓库里的模式卡库、工具链与工作台代码不含任何原作文本或设定。
+[**打开在线回放**](https://yubi233.github.io/mul-agent-novel/) · [源码](https://github.com/yubi233/mul-agent-novel) · [本仓库的回放说明](#公开回放与交付证据)
+
+> **关于演示内容**：精选档案包括同人二创项目和合成联调用例，仅作技术演示，非商业用途。
 
 ---
 
@@ -22,7 +25,7 @@
 |---|---|
 | 角色失真 | 一角色一上下文；给的是完整处境、本人记忆与关系，不是「本拍写两句」；主控只给 `direction`（意图＋结果约束），行为由角色本人写，主控**不得改写** |
 | 越权 | 事实带授权名单（`known_by` / `share_with`），事件带可见范围（`visible_to`）；建运行即校验，组装输入按白名单重新装配，角色请求不带工具、不继承主控会话 |
-| 无法归因 | 每一句正文都与「已采用事件」逐字比对；命中则标该 agent 颜色，未命中标「主写组织」；全程留痕可回放 |
+| 无法归因 | 工作台保留任务及采用记录；公开回放只标出已核验的给定句与事件链接，不靠相同文字猜测作者 |
 
 ## 两段流水线
 
@@ -89,21 +92,23 @@ outline.json ──推进演──> 单元卡 ──拆场景──> project.jso
 
 `next` 产出的只是空壳草案（goal / conflict / stake / carried），必须由你填。填的时候先读 gaps、carried 必须有着落、缺的设定进 `open_questions`。
 
-## 13 次真实运行，都在里面
+## 公开回放与交付证据
 
-`site/data/demos/` 是从工作台 `data/runs/` 导出的真实记录（预录 demo 已排除）：
+`site/data/demos/` 随仓库保留 15 份脱敏运行档案。这批档案没有可核验的批准正文：历史记录只展示任务时序与计数，旧的复核「通过」不等于当前批准。`9244fb15` 以原始失败状态保留：69 项任务、34 个角色轮、95 条事件，最后一项调度任务失败，没有批准稿。后补的文字不作为运行产物。
 
-| 运行 | 任务 | 字数 | 看什么 |
-|---|---|---|---|
-| **鹅城 · 一碗凉粉** | 69 | 10711 | **标准演示**：deepseek-v4.1-flash，34 角色轮 95 事件，对白 22% |
-| 一碗凉粉（首跑） | 35 | 1830 | 对照：收紧口径下只有 15 轮、对白 173 字 |
-| N02-B1 v11 | 34 | 2412 | 归因 80%，逐步点亮效果最好 |
-| N02-B2 | 66 | 6536 | 行为分工＋互相加戏，最大样本 |
-| B2–B4 连写 | 85 | 3666 | 三批一次跑通，40 个角色轮 |
-| N02-B1 v10 | 37 | 2717 | 行为分工首测：主控 direction → 角色 action 逐字采用 |
-| N02-B1 v8 | 46 | 1822 | 主动触发词，7/7 给定句逐字 |
-| N02-B1 v3 | 45 | 1619 | 设定交代岗首次 live |
-| … 另 7 次 | | | 含复核退回、返修轮、对白率闸门等 |
+线上地址 <https://yubi233.github.io/mul-agent-novel/>；Pages 由 `main` 分支 `site/**` 变更触发部署，根目录 `index.html` 跳到 `/site/`。
+
+- 自动播放每 **5 秒**前进一步，也可单步或点击时间轴。已批准的档案优先，失败记录排最后；同组内按运行时间从新到旧排列。
+- 正文只有在运行 ID 已列入公开白名单且 `approved_artifact(run)` 核验通过时才导出。页面可查看所绑定的主写、复核、可选的分段任务与哈希。只标注有证据的给定句与事件链接，这些链接不等于每句文字的作者证明。
+- 公开包不含提示词、任务输入或原始输出、私卡／私有内心候选、事件原文、错误详情或复核自由文本。完整运行日志只在本地工作台查看，不放入 `site/`。
+
+从仓库根目录生成（仅写入指定的公开输出目录，不部署）：
+
+```bash
+python3 tools/export_demos.py --runs workbench/data/runs --out site/data/demos
+```
+
+脚本只读取完整 ID 命中白名单的 live 运行。缺少原始运行时，默认从随仓库已有的脱敏档案恢复历史元数据（可用 `--legacy` 指定其他历史档案目录）；这种输入不能用来批准或恢复正文。`--out` 应是专用目录，脚本会清除过期的 JSON 资源。
 
 ## 目录
 
@@ -126,23 +131,28 @@ site/                              # GitHub Pages 回放页
 
 ## 接入自己的模型
 
-工作台按 **Anthropic Messages** 协议发请求（`POST {STORY_ENDPOINT}/v1/messages`），任何兼容该协议的端点都能接。
+**模型和网关必须自己指定，没有通用默认值。** 这两项取决于你用哪家服务，程序不替你猜：缺 `STORY_ENDPOINT` 或 `STORY_MODEL` 时，创建真实运行会直接报错并说明缺什么，不会对着一个不存在的本地端口发请求。
+
+工作台按 **Anthropic Messages**（`POST {STORY_ENDPOINT}/v1/messages`）或 **OpenAI Chat Completions**（`STORY_PROTOCOL=openai`）发请求，任何兼容该协议的端点都能接。
 
 ```bash
-export STORY_ENDPOINT=http://127.0.0.1:8080
-export STORY_MODEL=claude-sonnet-4-5
-export STORY_API_KEY=...              # 本地网关不校验时可留空
-export STORY_ALLOW_REMOTE=1           # 仅在连非 loopback 端点时需要
-cd workbench && python3 tools/server_control.py ensure
+export STORY_ENDPOINT=https://your-gateway.example.com   # 你自己的网关，必填
+export STORY_MODEL=your-model-name                       # 网关里实际存在的模型名，必填
+export STORY_PROTOCOL=openai                             # 或 anthropic（默认）
+export STORY_API_KEY=...                                 # 远端通常必填
+export STORY_ALLOW_REMOTE=1                              # 仅在连非 loopback 端点时需要
+cd workbench && python3 tools/server_control.py ensure --port 8765
 ```
 
-默认只允许 loopback 端点。完整变量表见 [`workbench/README.md`](workbench/README.md)。
+启动日志会回读「模型 · 端点 · 凭据已配置」，`GET /api/config` 的 `model_configured` / `config_error` 也能确认。只跑演示或 dry 演练时不需要这些配置。
+
+一个运行内**所有岗位共用一个模型**；只有输出预算可按岗位覆盖（`STORY_TOKENS_WRITER` 等）。完整变量表与常见故障见 [`workbench/README.md`](workbench/README.md)。
 
 ## 测试
 
 ```bash
-cd workbench && python3 -m unittest discover -s tests    # 104 项（工作台）
-python3 -m unittest tests.test_outline                   # 14 项（大纲回填）
+(cd workbench && python3 -m unittest discover -s tests)  # 工作台
+python3 -m unittest discover -s tests                     # 大纲回填、公开回放导出
 ```
 
 工作台覆盖：项目校验、事实权限、输入装配隔离、预检、行为分工、设定交代岗、分段岗、内心落位、文风层、两种协议、来源归因、服务端。
@@ -150,7 +160,7 @@ python3 -m unittest tests.test_outline                   # 14 项（大纲回填
 
 ## 如实边界
 
-- **尚无经有效 A/B 证明的质量提升。** 这些记录证明的是「可运行、可审计、可追溯」，**不是**「多 agent 一定写得更好」。不要把它写成质量胜出的结论。
+- **尚无经有效 A/B 证明的质量提升。** 公开档案展示运行过程及现有证据，不代表多 agent 一定写得更好。
 - 隔离靠工具投放层（干净子会话／独立请求／白名单装配），不能靠「忘掉秘密」的提示词代替权限限制。宿主无法限制继承时，隔离未保证。
 - 自然语言里隐含的泄密、新事实、错误标注仍需主控与复核判断，不能承诺模型绝不推断或编造。
 - 复核是语义检查，不代替机器门禁与人工验收。
