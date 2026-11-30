@@ -111,13 +111,13 @@ class AdoptionTests(EngineCase):
             ('controller', rewritten),
         ])
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('不得改写', final['error'])
         self.assertEqual(final['events'], run['events'])
         self.assertEqual(final['pending_candidate']['speech'], 'Wait.')
         self.assertNotIn('decision', final['tasks'][1])
-        self.assertEqual(len(fake.calls), 3)
-        self.assertIn('Wait!', final['tasks'][-1]['raw_output'])
+        self.assertEqual(len(fake.calls), 4)
+        self.assertIn('Wait!', final['tasks'][-2]['raw_output'])
 
     def test_declared_facts_require_both_speaker_knowledge_and_recipient_permission(self):
         scenarios = [
@@ -133,11 +133,11 @@ class AdoptionTests(EngineCase):
                     ('controller', adopt(visible=recipients, facts=[fact])),
                 ])
                 final = self.execute(app, run['id'], continuous=True)
-                self.assertEqual(final['status'], 'error')
+                self.assertEqual(final['status'], 'paused')
                 self.assertIn(message, final['error'])
                 self.assertEqual(final['events'], run['events'])
                 self.assertIsNotNone(final['pending_candidate'])
-                self.assertEqual(len(fake.calls), 3)
+                self.assertEqual(len(fake.calls), 4)
 
     def test_initial_events_cannot_bypass_declared_fact_permissions(self):
         config = project()
@@ -163,7 +163,7 @@ class AdoptionTests(EngineCase):
             ('controller', mixed_events),
         ])
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertEqual(final['events'], run['events'])
         self.assertEqual(final['actor_memories']['ana'], [])
         self.assertIsNotNone(final['pending_candidate'])
@@ -306,7 +306,7 @@ class LifecycleTests(EngineCase):
         self.assertEqual(final['phase'], 'controller')
         self.assertEqual(len(fake.calls), 3)
         late = final['tasks'][-1]
-        self.assertEqual(late['status'], 'completed')
+        self.assertEqual(late['status'], 'cancelled')
         self.assertFalse(late['decision']['adopted'])
         self.assertIn('LATE_SPEECH', late['raw_output'])
         self.assertEqual(late['output']['action'], 'write')
@@ -432,8 +432,9 @@ class LifecycleTests(EngineCase):
         self.assertIsNone(recovered.worker)
         self.assertEqual(recovered_fake.calls, [])
         self.assertEqual(len(recovered.store.summaries()), 1)
-        final = self.execute(recovered, run['id'])
-        self.assertEqual([t['status'] for t in final['tasks']], ['error', 'completed'])
+        recovered.retry(run['id'], restored['retry_task_id'])
+        final = self.wait(recovered, run['id'])
+        self.assertEqual([t['status'] for t in final['tasks']], ['superseded', 'completed'])
         self.assertEqual(final['tasks'][0]['input'], checkpoint['tasks'][0]['input'])
         self.assertEqual(len(recovered_fake.calls), 1)
         app.cancel(run['id'])
@@ -491,61 +492,67 @@ class LifecycleTests(EngineCase):
         self.assertEqual(len(recovered_fake.calls), 1)
         self.assertEqual(self.on_disk(recovered, run['id']), final)
 
-    def test_invalid_actor_json_is_archived_and_never_reaches_controller(self):
+    def test_invalid_actor_json_is_archived_and_never_adopted(self):
         for raw in ('not JSON', '[]', '{"speech":'):
             with self.subTest(raw=raw):
-                app, run, fake = self.make_engine([
-                    ('controller', decision()), ('actor', raw),
-                ])
+                app, run, fake = self.make_engine([('controller', decision()), ('actor', raw)])
                 final = self.execute(app, run['id'], continuous=True)
-                self.assertEqual(final['status'], 'error')
-                self.assertEqual(final['tasks'][-1]['status'], 'error')
-                self.assertEqual(final['tasks'][-1]['raw_output'], raw)
-                self.assertIsNone(final['tasks'][-1]['output'])
+                failed = final['tasks'][-2]
+                self.assertEqual(final['status'], 'paused')
+                self.assertEqual(final['retry_task_id'], failed['id'])
+                self.assertEqual(failed['status'], 'error')
+                self.assertEqual(failed['raw_output'], raw)
+                self.assertIsNone(failed['output'])
                 self.assertEqual(final['actor_turns'], 0)
                 self.assertIsNone(final['pending_candidate'])
                 self.assertEqual(final['events'], run['events'])
-                self.assertEqual(len(fake.calls), 2)
-                self.assertEqual(self.on_disk(app, run['id'])['tasks'][-1]['raw_output'], raw)
+                self.assertEqual(len(fake.calls), 3)
+                self.assertEqual(self.on_disk(app, run['id'])['tasks'][-2]['raw_output'], raw)
 
-    def test_timeout_stops_without_retry_and_explicit_step_retains_error_history(self):
+    def test_timeout_checkpoints_without_retry_and_explicit_retry_keeps_history(self):
         app, run, fake = self.make_engine([
             ('controller', engine.ModelError('Fake connection timeout; not retried.')),
+            ('reviewer', {'decision': 'hold', 'reason': 'Wait'}),
             ('controller', decision(action='pause', target='')),
         ])
         failed = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(failed['status'], 'error')
-        self.assertIn('timeout', failed['error'])
-        self.assertEqual(len(fake.calls), 1)
-        self.assertEqual(failed['events'], run['events'])
-        retried = self.execute(app, run['id'])
-        self.assertEqual([t['status'] for t in retried['tasks']], ['error', 'completed'])
-        self.assertEqual(retried['tasks'][0]['error'], failed['tasks'][0]['error'])
+        self.assertEqual(failed['status'], 'paused')
+        self.assertIn('timeout', failed['tasks'][0]['error'])
         self.assertEqual(len(fake.calls), 2)
+        self.assertEqual(failed['events'], run['events'])
+        with self.assertRaises(engine.ValidationError):
+            app.launch(run['id'])
+        app.retry(run['id'], failed['retry_task_id'])
+        retried = self.wait(app, run['id'])
+        self.assertEqual([t['status'] for t in retried['tasks']], ['superseded', 'completed', 'completed'])
+        self.assertEqual(retried['tasks'][-1]['retry_of'], 'T001')
+        self.assertEqual(retried['tasks'][-1]['input'], failed['tasks'][0]['input'])
+        self.assertEqual(len(fake.calls), 3)
 
-    def test_budget_pauses_without_forcing_writer_and_requires_explicit_extension(self):
+    def test_budget_pause_follows_review_without_forcing_writer(self):
         config = project()
         config['max_actor_turns'] = 2
         app, run, fake = self.make_engine([
             ('controller', decision()), ('actor', actor('First.')),
             ('controller', adopt('dispatch', 'bob')), ('actor', actor('Second.')),
             ('controller', adopt('dispatch', 'ana')),
+            ('reviewer', {'decision': 'hold', 'reason': 'Need the third beat.'}),
             ('actor', actor('Third.')),
         ], config=config)
         final = self.execute(app, run['id'], continuous=True)
         self.assertEqual(final['status'], 'paused')
         self.assertTrue(final['blocked_budget'])
-        self.assertEqual(final['phase'], 'actor')
+        self.assertEqual(final['phase'], 'hold')
+        self.assertEqual(final['checkpoint_review']['decision'], 'hold')
         self.assertEqual(final['draft'], '')
-        self.assertEqual(len(fake.calls), 5)
+        self.assertEqual(len(fake.calls), 6)
         with self.assertRaises(engine.ValidationError):
             app.launch(run['id'])
-        self.assertIsNone(app.active_id)
         app.launch(run['id'], additional_turns=1)
         extended = self.wait(app, run['id'])
         self.assertFalse(extended['blocked_budget'])
         self.assertEqual(extended['actor_turns'], 3)
-        self.assertEqual(extended['project']['max_actor_turns'], 3)
+        self.assertEqual(engine.turn_limit(extended, 'actor'), 3)
 
 
 class CostTests(EngineCase):

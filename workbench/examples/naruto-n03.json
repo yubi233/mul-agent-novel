@@ -1,0 +1,173 @@
+{
+ "title": "火影试验场 · N03-B1（桥成之后·卡多拆桥与白的葬礼）",
+ "scene_goal": "大桥合龙次日清晨，卡多带打手登桥要拆桥；七班把人挡回去。人群散后，达兹纳带人到桥头收殓白与再不斩，鸣人第一次直面「任务结束后死掉的人」，在坟前说出要变强。收在风里。",
+ "author_rules": "【硬设定】火影线口径：人物名、地名照原作用；可借原作情境，但不能整段照抄原文，正文自己写。视点人物＝漩涡鸣人。本批从桥合龙后的清晨开始，到白与再不斩下葬、鸣人说出「我会变强的」为止——不写卡多本尊被杀的细节，只写他带打手来拆桥、被赶跑；不解释九尾本体与封印，只保留上一批已发生的红色查克拉事实；不预告后续剧情；不写鸣人日后成长。【时序钉死】①清晨桥面收尾→②卡多带打手登桥→③七班挡回，打手溃散→④收殓→⑤下葬，鸣人在坟前立誓→⑥收在风里。【固定结果】打手被赶跑但卡多本人逃走，不写追击；白的死与再不斩的死是上一批已定事实，本批不重演战斗；鸣人的「我会变强的」必须由本人说出，是本批最后一句台词；【给定句纪律】私卡台词单为必落逐字句（到时机才说、一次一句、一字不改）；只能由本人说出，主写不得代写或改写；角色轮未触达就继续调度、不得转主写；给定句是下限不是上限。【分工】无须交代岗供稿的查克拉原理；本批重心是收束与人物状态，不是战斗。【行为分工】主控给每个角色本拍大致行为（direction：意图＋结果约束），角色本人写行为正文（action），可以互相加戏，不替别人说台词/决定/写内心。【对白配比】20-30%。【批末】收在风与桥名，不总结、不预告、不升华。【禁项】无中文破折号；禁「不是X而是Y」；禁三并列名词升华收束。【篇幅】向 2500 字靠拢（仅记录）。",
+ "opening": "波之国，大桥合龙的第二天清晨。雾比前几日淡，桥面上还留着昨夜收尾的木屑。达兹纳和几个工匠在桥头敲最后几根桩；鸣人、佐助、小樱背着行囊，卡卡西靠在栏杆上。桥另一头，海面上隐约有船影靠近。",
+ "actors": [
+  {
+   "id": "naruto",
+   "name": "漩涡鸣人",
+   "public_name": "金发少年",
+   "profile": "波之国任务里第一次真正见了血，两天没睡好，嘴上还是逞强。他记得白说过的话，也记得自己那一拳。",
+   "private_memory": "你答应过要变强，但你还不知道「变强」具体是什么样子。你觉得白死得不该，可说不清为什么。"
+  },
+  {
+   "id": "sasuke",
+   "name": "宇智波佐助",
+   "public_name": "黑衣少年",
+   "profile": "冰镜战里中过针，肩膀还缠着布。他不谈昨天的事，只盯着桥那头的船影。",
+   "private_memory": "你第一次开写轮眼，是在以为自己要死的时候。你不想让任何人知道那一瞬间你怕了。"
+  },
+  {
+   "id": "sakura",
+   "name": "春野樱",
+   "public_name": "粉发少女",
+   "profile": "她守着佐助包扎了一夜，眼圈发青。她看着鸣人不太说话，也不知道该说什么。",
+   "private_memory": "你昨晚一直在想，如果当时站在冰镜里的是你，你什么都做不了。"
+  },
+  {
+   "id": "kakashi",
+   "name": "旗木卡卡西",
+   "public_name": "银发上忍",
+   "profile": "左眼的写轮眼还没收回去。他清楚鸣人这几天的状态，也知道有些话必须让鸣人自己说。",
+   "private_memory": "你见过太多第一次见血的下忍。有人从此站起来，有人再也没接过任务。你不知道鸣人是哪一种。"
+  },
+  {
+   "id": "dazna",
+   "name": "达兹纳",
+   "public_name": "扛酒壶的老头",
+   "profile": "桥是他的命。合龙之后他反而沉默，收殓那两个人的事他一手操办。",
+   "private_memory": "你欠那两个死人的。你知道桥是他们用命换来的，但这话你不能替鸣人说。"
+  }
+ ],
+ "staff": [],
+ "facts": [
+  {
+   "id": "F1",
+   "text": "波之国大桥已合龙，卡多的船队被挡在海外。",
+   "known_by": [
+    "naruto",
+    "sasuke",
+    "sakura",
+    "kakashi",
+    "dazna"
+   ],
+   "share_with": [],
+   "reader_visible": true
+  },
+  {
+   "id": "F2",
+   "text": "白与再不斩死在桥头，尸体停在桥边。",
+   "known_by": [
+    "naruto",
+    "sasuke",
+    "sakura",
+    "kakashi",
+    "dazna"
+   ],
+   "share_with": [],
+   "reader_visible": true
+  },
+  {
+   "id": "F3",
+   "text": "卡多昨天带打手来拆桥，被七班赶跑，本人逃走。",
+   "known_by": [
+    "naruto",
+    "sasuke",
+    "sakura",
+    "kakashi",
+    "dazna"
+   ],
+   "share_with": [],
+   "reader_visible": true
+  },
+  {
+   "id": "F4",
+   "text": "佐助的肩膀在冰镜战里中过针，缠着布。",
+   "known_by": [
+    "sasuke",
+    "sakura",
+    "kakashi",
+    "naruto",
+    "dazna"
+   ],
+   "share_with": [],
+   "reader_visible": true
+  },
+  {
+   "id": "F5",
+   "text": "鸣人在冰镜战里泄漏过红色查克拉，指甲变尖、眼睛变色，他自己说不清原因。",
+   "known_by": [
+    "naruto",
+    "kakashi",
+    "sasuke",
+    "sakura"
+   ],
+   "share_with": [
+    "dazna"
+   ],
+   "reader_visible": true
+  },
+  {
+   "id": "F6",
+   "text": "白生前说过「我这条命是再不斩大人捡回来的」。",
+   "known_by": [
+    "naruto",
+    "sakura",
+    "kakashi",
+    "sasuke",
+    "dazna"
+   ],
+   "share_with": [],
+   "reader_visible": true
+  }
+ ],
+ "initial_events": [
+  {
+   "kind": "observation",
+   "speaker_id": "world",
+   "text": "桥面上散着木屑，桥那头的海面有船影。",
+   "visible_to": [
+    "naruto",
+    "sasuke",
+    "sakura",
+    "kakashi",
+    "dazna"
+   ],
+   "fact_ids": [
+    "F1"
+   ]
+  },
+  {
+   "kind": "speech",
+   "speaker_id": "dazna",
+   "text": "最后一根桩，敲完就完了。",
+   "visible_to": [
+    "naruto",
+    "sasuke",
+    "sakura",
+    "kakashi",
+    "dazna"
+   ],
+   "fact_ids": []
+  }
+ ],
+ "given_lines": [
+  {
+   "id": "L2",
+   "actor_id": "naruto",
+   "text": "我会变强的。",
+   "note": "坟前立誓，本批最后一句台词"
+  }
+ ],
+ "max_actor_turns": 14,
+ "max_staff_turns": 0,
+ "para_max_len": 80,
+ "min_dialogue_ratio": 0.2,
+ "max_revise_rounds": 2,
+ "thought_enabled": true,
+ "thought_allow": [],
+ "thought_share": 3,
+ "pov": "naruto",
+ "behavior_author": "actor"
+}

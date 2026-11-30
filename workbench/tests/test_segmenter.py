@@ -24,10 +24,9 @@ def writer_flow(draft_text):
     """Steps: controller → actor → controller(write) → writer → reviewer(pass) → segmenter."""
     return [
         ('controller', decision('dispatch', 'ana')),
-        ('actor', actor(speech='ANA_LINE')),
+        ('actor', actor()),
         ('controller', lambda run: decision('write', '', {
-            'candidate_id': run['pending_candidate']['id'], 'verdict': 'accept', 'reason': 'OK',
-            'events': [{'kind': 'speech', 'text': 'ANA_LINE', 'visible_to': ['ana'], 'fact_ids': []}]})),
+            'candidate_id': run['pending_candidate']['id'], 'verdict': 'accept', 'reason': '静默', 'events': []})),
         ('writer', draft_text),
         ('reviewer', {'verdict': 'pass', 'summary': 'OK', 'issues': []}),
     ]
@@ -98,7 +97,7 @@ class SegmenterTests(EngineCase):
                                  'issues': [{'severity': 'high', 'location': 'x', 'evidence': 'y', 'reason': 'z', 'suggestion': 'w'}]})
         app, run, fake = self.make_engine(steps, config=config)
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'completed')
+        self.assertEqual(final['status'], 'rejected')
         self.assertEqual([t['kind'] for t in final['tasks']][-1], 'reviewer')
         self.assertEqual(final.get('final_draft'), '')
         self.assertIn('尚不能采用', final['notice'])
@@ -124,8 +123,8 @@ class SegmenterTests(EngineCase):
         revise_payload = json.loads(writer_calls[1]['payload']['messages'][0]['content'])
         self.assertEqual(revise_payload['revise']['previous_draft'], LONG_PARA)
         self.assertEqual(revise_payload['revise']['length_limit'], int(len(LONG_PARA) * 1.2))
-        self.assertEqual(revise_payload['on_stage_actor_ids'], ['ana'])
-        self.assertEqual(first['on_stage_actor_ids'], ['ana'])
+        self.assertEqual(revise_payload['on_stage_actor_ids'], [])
+        self.assertEqual(first['on_stage_actor_ids'], [])
         self.assertNotIn('revise', first)
 
     def test_revise_rounds_capped_leaves_draft(self):
@@ -136,7 +135,7 @@ class SegmenterTests(EngineCase):
         steps += [('writer', '修订稿'), ('reviewer', revise)]
         app, run, fake = self.make_engine(steps)
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'completed')
+        self.assertEqual(final['status'], 'rejected')
         self.assertEqual(final['revise_rounds'], 1)
         self.assertEqual(final.get('final_draft'), '')
         self.assertEqual(final['draft'], '修订稿')

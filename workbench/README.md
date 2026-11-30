@@ -10,29 +10,53 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 
 浏览器打开 `http://127.0.0.1:8765`。也可直接 `python3 server.py --port 8765` 前台运行；后台运行时日志在 `data/server.log`，停用 `python3 tools/server_control.py stop --port 8765`。无需安装前后端依赖；Python 3 标准库提供服务，前端为原生 HTML5 / CSS / JavaScript。前端为原生 HTML5 / CSS / JavaScript，无构建步骤。
 
-## 两种模式
+## 三种模式
 
 - **演示模式**：使用预录的“叫破姓名”示例，逐步演示主控 → 角色 → 主控 → 下一角色 → 主写 → 复核。明确标为 demo-scripted，不发送模型请求、不用于证明文学质量。为了保持示例内容一致，演示模式使用原始示例项目，仅允许修改运行标题。
+- **Dry 故障演练**：固定的合成项目，通过正式 Anthropic／OpenAI 响应解码模拟故障；不用模型凭据、不访问网关、不计费。
 - **真实模式**：各岗位独立请求模型网关。主控运行时决定下一个角色，不使用演示的固定回应。每个角色请求都由后端重新装配，不带工具、不继承主控会话。
 
 ## 接入自己的模型
 
-工作台按 **Anthropic Messages** 协议发请求（`POST {STORY_ENDPOINT}/v1/messages`）。任何兼容该协议的端点都能接：本地推理服务、自建网关、或厂商直连。
+**必须自己指定模型和网关，没有可用的默认值。** 这两项因人和部署而异，程序不替你猜：没配 `STORY_ENDPOINT` 或 `STORY_MODEL` 时，创建真实运行会直接报错并说明缺什么，不会发出一笔注定失败的请求。
+
+工作台默认使用 **Anthropic Messages**；设 `STORY_PROTOCOL=openai` 后使用 **OpenAI Chat Completions**。两种协议都可通过相应兼容的网关。
 
 | 环境变量 | 默认值 | 说明 |
 |---|---|---|
-| `STORY_ENDPOINT` | `http://127.0.0.1:8080` | 网关根地址，会拼上 `/v1/messages` |
-| `STORY_MODEL` | `claude-sonnet-4-5` | 传给网关的模型名 |
+| `STORY_ENDPOINT` | **必填** | 网关根地址，会拼协议对应的路由 |
+| `STORY_MODEL` | **必填** | 传给网关的模型名 |
+| `STORY_PROTOCOL` | `anthropic` | `anthropic` → `/v1/messages`；`openai` → `/v1/chat/completions` |
 | `STORY_API_KEY` | 空 | 密钥；本地网关不校验时可留空 |
 | `STORY_API_KEY_ENV` | `STORY_API_KEY` | 改从哪个环境变量读密钥 |
 | `STORY_CREDENTIALS` | `~/.story-orchestrator/credentials.yaml` | 可选凭据文件（`KEY: VALUE` 一行） |
-| `STORY_TIMEOUT` | `600` | 单次调用秒数上限，有效区间 30–1800 |
+| `STORY_TIMEOUT` | `600` | 单次调用秒数上限，有效区间 30–3600 |
 | `STORY_ALLOW_REMOTE` | 空 | 设为 `1` 才允许连非 loopback 端点 |
 | `STORY_PRICES` | `model_prices.json` | 单价表路径 |
+| `STORY_TOKENS_<岗位>` | 见下 | 覆盖某岗位的输出预算（如 `STORY_TOKENS_WRITER`） |
+| `STORY_CHANNEL` | 由端点推断 | 计费渠道名，只在价格表里有多渠道时需要 |
+
+最小可用三步：
+
+```bash
+export STORY_ENDPOINT=https://your-gateway.example.com   # 你自己的网关
+export STORY_MODEL=your-model-name                       # 网关里实际存在的模型名
+export STORY_API_KEY=...                                 # 远端通常必填
+export STORY_ALLOW_REMOTE=1                              # 只有连非 loopback 才需要
+python3 server.py --port 8765
+```
+
+启动日志会回读 `模型：… · 端点：… · 凭据已配置：…`；`GET /api/config` 另外返回 `model_configured`、`live_available` 和 `config_error`，凭此确认配置是否生效。
+
+只跑演示或 dry 演练时不需要任何模型配置。
+
+模型名写错、端点可达但没有该模型，都会以 `模型网关 HTTP 404` 之类的错误停在第一个任务上（属于可重试的传输类失败，会自动换尝试）。
+
+**一个运行内所有岗位共用同一个模型。** 主控、角色、主写、复核、分段、认知复查、检查点复核都属于同一 `STORY_MODEL`；目前没有按岗位分模型的能力，只有输出预算可以按岗位覆盖。
 
 密钥不写入前端、运行记录或导出。**默认只允许 loopback 端点**；要连远程服务必须显式设 `STORY_ALLOW_REMOTE=1`，请自己确认该端点的信任级别。
 
-`STORY_TIMEOUT` 是单次模型调用的秒数上限，默认 600，有效区间 30–1800，非数字或越界时回落到 600。本机网关慢时（实测主控一次可耗 140 秒以上），角色调用容易触顶并报「连接失败或超时」，此时应抬高该值，或先压缩项目与开场长度。超时后不会自动重试。
+`STORY_TIMEOUT` 是单次模型调用的秒数上限，默认 600，有效区间 30–3600，非数字或越界时回落到 600。本机网关慢时（实测主控一次可耗 140 秒以上），角色调用容易触顶并报「连接失败或超时」，此时应抬高该值，或先压缩项目与开场长度。同一子任务失败后会自动换一次尝试（默认 2 次，`auto_retries` 可调，0 关闭）。
 
 ## 费用计算
 
@@ -47,12 +71,12 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 
 ## 页面操作
 
-1. 新建运行，选择演示或真实模式。
+1. 新建运行，选择演示、离线故障演练或真实模式。
 2. 检查/编辑项目 JSON：场景目标、作者边界、角色私卡、事实与允许披露范围、已经发生的开场事件。
 3. **单步**执行一个任务；**连续运行**自动串行推进。全应用同一时间只允许一个执行中的模型请求。
 4. **暂停**在当前请求返回后停止，不启动下一任务。**取消**不会撤回已经发出的网关请求；迟到输出保留记录但不采用。
 5. 点击 agent 或时间线任务，查看实际输入、原始输出与采用决定。作者界面可以看到私有记录，这些内容不会因此进入角色请求。
-6. 成文后阅读主写正文与复核意见，导出完整 JSON 或 Markdown。`completed` 表示流程结束；复核为 `revise` 时仍需修订，不能将其作为合格稿。
+6. 成文后查看本版复核结论。获准后可下载终稿（`final.md`）；JSON／Markdown 审计导出另列，可能含未通过的文字与私有材料，不可公开。`rejected` 表示返修用尽但未通过。
 
 ### 正文来源标注
 
@@ -65,7 +89,33 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 标色只是阅读层，不修改正文、事件或模型输入。右上开关可关闭颜色，关闭后正文恢复纯文本。映射逻辑在 `public/provenance.js`，只读取已采用事件与已完成任务，不搜索私有内心、待裁候选或未来任务。
 
 
-服务重启不会自动重发中断请求，会把中断运行标为暂停并保留任务状态。模型空回复、JSON 无效、`max_tokens` 截断或请求超时会停止，原始产物可回看，不静默采用、不自动重复计费。达到角色调用预算时暂停，可明确增加轮数后继续；不会为了预算强制人物接受结局。
+### 检查点、重试和终稿
+
+- 回合触顶或互动岗出错时，进入**成文前检查点复核**：可据已有材料成文、要求补一个明确的剧情节拍、或保留检查点等待恢复。自动追加最多三次、累计最多 20 轮（手工追加与自动共用累计上限）；没有新增剧情证据不继续自动加轮。成文前复核不等于正文通过。
+- **子任务自动重试**：某个岗位调用失败时，引擎用相同输入、新尝试号自动重来，默认最多 2 次；旧尝试标为 `superseded` 留档。重试用尽才停下来等人工。几十个任务的串行流程里单次抖动是常态，不该作废整轮。
+- 用尽后可用「仅重试失败任务」继续恢复；保存的事件、角色记忆不回滚，失败输入和尝试号可审计。服务重启不会自动重发；超时或断线仍可能产生上游费用。
+- 新稿需重新复核。终稿由写作任务、正文摘要、当前复核和可选分段任务共同证明；分段只动换行，一个字都不改。长台词可以直接在句末断成几个小段（引号跨段是中文小说的常规排法），段长上限对叙述与对白一体适用。旧版运行仍可查看，但无版本证据不能当终稿或正式回填。
+
+### 认知复查（每 15 轮）
+
+内心（`private_thought` → `thought` 事件）最容易变成「换个说法复述刚说过的话」。这类问题程序判不准，所以交给独立岗位：
+
+- 每 15 个角色轮、主控裁定完下一拍开始前，自动插一次**认知复查**；不占角色预算。
+- 它读已采用事件、获准事实和台词，逐条判 `redundant`（复述）/ `informational`（用内心交代剧情信息）/ `misplaced`（不是转折却写内心），给 `drop|keep|resolve`。
+- 判 `drop` 的内心在成文前就被移除，正文与后续角色都看不到；`resolve` 表示这条信息应由一拍对白或动作承担。
+- 项目可用 `cognition_every: 0` 关闭；`thought_share` 控制内心密度上限（默认约每 3 轮 1 条）。
+
+### Dry 演练
+
+```bash
+python3 tools/dry_run.py --list
+python3 tools/dry_run.py --scenario rehearsal --protocol openai --retry
+python3 tools/dry_run.py --all
+# 只开放演示/dry；让工作台也不读模型凭据
+python3 server.py --port 8765 --offline-only
+```
+
+`--all` 在临时目录中跑整个场景矩阵。单场景默认遇到故障后停止；`--retry` 显式授权重试一次。使用 `--run-dir PATH` 保留记录，再用 `--resume RUN_ID --retry` 恢复。工作台也能在「新建运行」中选择场景和协议，运行后按按钮重试。排练验证协议和工作流行为，不验证真实模型的剧情质量；dry 不能进入正式大纲。
 
 ## 新工作流
 
@@ -87,7 +137,7 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 主写连续成文 → 独立复核 → 作者查看/导出
 ```
 
-主控不能直接改写角色台词或行为。`speech` 与 `action` 事件都必须与角色原产物逐字匹配（`behavior_author=controller` 的旧模式除外）；若候选有问题，拒绝并改写 `direction` 后重新调度。角色私下心理只有本人持续上下文可见；主控与独立复核为了审计可以读取。主写仅接收读者允许的事实与采用事件，不接收角色全部私卡；角色行为由角色本人写，主写只写过渡与环境。
+主控不能直接改写角色台词或行为。`speech` 与 `action` 事件都必须与角色原产物逐字匹配（`behavior_author=controller` 的旧模式除外）；若候选有问题，拒绝后按中性 `intent` 和角色可读焦点重新调度。角色私下心理只有本人持续上下文可见；主控与独立复核为了审计可以读取。主写仅接收读者允许的事实与采用事件，不接收角色全部私卡；角色行为由角色本人写，主写只写过渡与环境。
 
 ### 文风层（style_rules）
 
@@ -126,7 +176,7 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
-| `thought_allow` | 全体角色 | 允许被写成内心句的角色 ID 列表；`[]` 关闭内心落位，回到旧行为 |
+| `thought_allow` | 全体角色 | 允许被写成内心句的角色 ID 列表；`[]` 表示全体；`thought_enabled: false` 才关闭 |
 | `pov` | 无 | 视点人物 ID，可选；给了会在装配里标注，便于主写与复核判断语气 |
 
 主控侧的用量建议写在提示词里而非硬限制：只在情绪转折、价值判断、隐瞒或决断的当口用；全批大致不超过角色轮数的三分之一；内心是**本人相信的事**，可以写成内心，不能写成旁白断言的世界事实。
@@ -142,7 +192,7 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 - `actors[].public_name`：向其他角色显示的可见称呼，避免姓名尚未揭露就从元数据泄漏。
 - `profile / private_memory`：只投放给本人的稳定资料。
 - `style_rules`：文风层的自登记句式模与指纹词；空表即关闭。
-- `thought_allow`：允许被写成内心句的角色 ID；缺省为全体，`[]` 关闭。
+- `thought_allow`：允许被写成内心句的角色 ID；缺省或 `[]` 表示全体，关闭用 `thought_enabled: false`。
 - `pov`：视点人物 ID（可选，装配时标注，不强制限制谁能有内心）。
 - `facts[].known_by`：开场已知道此事实的角色。
 - `facts[].share_with`：允许后续通过明确事件获知的其他角色；不代表他们现在已知。
@@ -159,7 +209,7 @@ python3 tools/server_control.py ensure --port 8765   # 没开就拉起，已开�
 
 程序能核验已标注事实的披露权限和原话来源，但不能完美判断自然语言中所有隐含秘密、新事实或事实 ID 漏标；语义筛选由主控处理，独立复核再次核对实际请求。模型可能凭预训练知识推断或编造，不能声称绝对知识隔离。示例展示的是投放边界，不是封闭模型已有知识。
 
-这是全新的应用，不替代旧小说的 G2、Gate A/B/C、IR/strict；也不会自动修改原正文或既有工作流状态。生成结果一律是独立 draft。
+这是全新的应用，不替代旧小说的 G2、Gate A/B/C、IR/strict；也不会自动修改原正文或既有工作流状态。工作台获准稿不替代这些外部门禁。
 
 ## 目录
 
@@ -184,8 +234,8 @@ qa/                       验收截图、记录与归档副本
 运行快照写入 `data/runs/`，包含作者私有设定与完整审计记录，仅供本机作者使用。服务只绑定 `127.0.0.1`，检查 Host/Origin，不向外网暴露。数据目录不通过静态文件服务暴露。
 
 ```bash
-python3 -m unittest discover -s tests -v     # 48 项后端与网关测试（含费用计算）
-node tests/test_provenance.cjs               # 31 项来源映射测试
+python3 -m unittest discover -s tests -v     # 后端、网关、dry 场景（含费用计算）
+node tests/test_provenance.cjs               # 来源映射测试
 node --check public/app.js                   # 前端语法
 node --check public/draft-sources.js
 ```

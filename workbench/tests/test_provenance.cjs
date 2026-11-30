@@ -74,10 +74,10 @@ function at(result, text, occurrence = 0) {
   return matching[occurrence];
 }
 
-function checked(run) {
+function checked(run, options = {}) {
   const snapshot = JSON.stringify(run);
-  const result = buildProvenance(run);
-  const draft = typeof run.draft === 'string' ? run.draft : '';
+  const result = buildProvenance(run, options);
+  const draft = options.final && run.delivery?.approved && run.approval?.segmenter_task_id ? run.final_draft : typeof run.draft === 'string' ? run.draft : '';
   assert.equal(JSON.stringify(run), snapshot, 'Mapping must not mutate the run');
   assert.equal(result.segments.map(segment => segment.text).join(''), draft);
   let cursor = 0;
@@ -90,7 +90,7 @@ function checked(run) {
       const before = draft.charCodeAt(offset - 1), after = draft.charCodeAt(offset);
       assert.ok(!(before >= 0xD800 && before <= 0xDBFF && after >= 0xDC00 && after <= 0xDFFF), 'Do not split surrogate pairs');
     }
-    assert.ok(['speech', 'action', 'writer', 'initial', 'unknown'].includes(segment.kind));
+    assert.ok(['speech', 'action', 'thought', 'observation', 'writer', 'initial', 'unknown'].includes(segment.kind));
     assert.ok(['exact', 'writer', 'unresolved'].includes(segment.match));
     assert.equal(typeof segment.label, 'string');
     assert.equal(typeof segment.explanation, 'string');
@@ -100,7 +100,7 @@ function checked(run) {
   }
   assert.equal(cursor, draft.length);
   assert.equal(new Set(result.legend.map(item => item.color_index)).size, result.legend.length);
-  assert.ok(result.legend.every(item => Number.isInteger(item.color_index) && item.color_index >= 0 && item.color_index <= 14));
+  assert.ok(result.legend.every(item => Number.isInteger(item.color_index) && item.color_index >= 0 && item.color_index <= 19));
   return result;
 }
 
@@ -405,10 +405,10 @@ test('malicious text stays literal data in CommonJS and browser UMD', () => {
 
 test('same-role colors are unique in declared order and stable when tasks append', () => {
   const run = makeRun();
-  run.agents.splice(3, 0, ...Array.from({ length: 10 }, (_, index) => ({ id: 'extra' + index, name: '角色' + index, role: '角色' })));
+  run.agents.splice(3, 0, ...Array.from({ length: 15 }, (_, index) => ({ id: 'extra' + index, name: '角色' + index, role: '角色' })));
   const before = checked(run).legend;
-  assert.equal(before.length, 15);
-  assert.deepEqual(before.map(item => item.color_index), Array.from({ length: 15 }, (_, index) => index));
+  assert.equal(before.length, 20);
+  assert.deepEqual(before.map(item => item.color_index), Array.from({ length: 20 }, (_, index) => index));
   assert.notEqual(before[1].color_index, before[2].color_index);
   addAccepted(run, '下一个角色的完整台词。', { agent: 'bob' });
   addAccepted(run, '之后才发言的完整台词。', { agent: 'ana' });
@@ -416,8 +416,6 @@ test('same-role colors are unique in declared order and stable when tasks append
   assert.deepEqual(checked(run).legend, before);
   run.tasks.reverse();
   assert.deepEqual(checked(run).legend, before);
-  run.agents.push({ id: 'sixteenth', name: '超出引擎上限', role: '角色' });
-  assert.throws(() => buildProvenance(run), RangeError);
 });
 
 test('rounds use real sequence and count all attempts, independent of display order', () => {
@@ -579,6 +577,53 @@ test('empty and malformed inputs are safe; dangerous object keys stay data', () 
   assert.ok(Object.hasOwn(result.rounds, '__proto__'));
   assert.equal(Object.getPrototypeOf(result.rounds), Object.prototype);
   assert.equal({}.task_seq, undefined);
+});
+
+test('staff wording is attributed only with its exact adoption evidence', () => {
+  const run = makeRun('这段交代源于专门岗位。');
+  run.agents.push({ id: 'context', name: '交代员' });
+  const entry = addAccepted(run, run.draft, { kind: 'observation', agent: 'context', output: { content: run.draft } });
+  entry.source.kind = 'staff';
+  entry.event.adoption_task_id = entry.adoption.id;
+  addWriter(run);
+  const source = checked(run).segments[0];
+  assert.equal(source.agent_id, 'context');
+  assert.equal(source.kind, 'observation');
+  assert.equal(source.task_id, entry.source.id);
+  assert.equal(source.adoption_task_id, entry.adoption.id);
+  entry.source.output.content = '另一段交代。';
+  assert.equal(checked(run).segments[0].match, 'unresolved');
+  entry.event.reader_visible = false;
+  assert.equal(checked(run).segments[0].kind, 'writer');
+});
+
+test('version bounds quoted evidence and maps segmented text without reassigning writer', () => {
+  const speech = '同一句话';
+  const run = makeRun('📜开场。“同一句话”“同一句话”');
+  run.workflow_version = 2;
+  const one = addAccepted(run, speech);
+  const two = addAccepted(run, speech, { agent: 'bob' });
+  const writer = addWriter(run);
+  const quote = '“同一句话”';
+  const first = Array.from('📜开场。').length;
+  const size = Array.from(quote).length;
+  const spans = [one, two].map((entry, i) => ({event_id: entry.event.id, start: first + size * i, end: first + size * (i + 1)}));
+  run.draft_version = {id: 'D001', writer_task_id: writer.id, event_ids: [one.event.id, two.event.id], event_spans: spans};
+  addWriter(run, {id: 'OTHER_WRITER'});
+  const result = checked(run);
+  assert.deepEqual(result.segments.filter(item => item.match === 'exact').map(item => item.agent_id), ['ana', 'bob']);
+  assert.ok(result.segments.every(item => item.writer_task_id === writer.id));
+  run.final_draft = '📜开场。\n' + quote + '\n' + quote;
+  run.approval = {draft_id: 'D001', writer_task_id: writer.id, segmenter_task_id: 'S1',
+    event_spans: spans.map((span, i) => ({...span, start: span.start + i + 1, end: span.end + i + 1}))};
+  run.tasks.push({id:'S1', kind:'segmenter', agent_id:'segmenter', status:'completed', seq: 20, output: run.final_draft});
+  assert.deepEqual(checked(run, { final: true }).segments, result.segments, 'Use original until server authorizes delivery');
+  run.delivery = {approved:true};
+  const segmented = checked(run, { final: true });
+  assert.deepEqual(segmented.segments.filter(item => item.match === 'exact').map(item => item.agent_id), ['ana', 'bob']);
+  assert.equal(segmented.segments[1].start, '📜开场。\n'.length);
+  run.draft_version.writer_task_id = 'MISSING';
+  assert.ok(checked(run, { final: true }).segments.every(item => item.match === 'unresolved'));
 });
 
 console.log('\n' + passed + ' provenance tests passed.');

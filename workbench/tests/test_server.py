@@ -5,11 +5,15 @@ import json
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
 import engine
 import server
+from approval import digest, event_digest
+from tools import run_project
 
 
 class FakeStore:
@@ -47,8 +51,11 @@ class FakeEngine:
             raise self.failure
         return {'id': 'run12345', 'status': 'idle' if action == 'create' else 'running'}
 
-    def create(self, project, mode):
-        return self.call('create', project, mode)
+    def create(self, project, mode, dry=None):
+        return self.call('create', project, mode, **({'dry': dry} if dry is not None else {}))
+
+    def retry(self, rid, task_id):
+        return self.call('retry', rid, task_id)
 
     def launch(self, rid, **kwargs):
         return self.call('launch', rid, **kwargs)
@@ -116,12 +123,28 @@ class WorkbenchHTTPTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_offline_server_never_checks_credentials_and_blocks_live_launches(self):
+        self.httpd.offline_only = True
+        status, _, body = self.request('GET', '/api/config')
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(body)['live_available'])
+        self.assertFalse(json.loads(body)['credential_configured'])
+        for path, payload in (
+            ('/api/runs', {'mode': 'live', 'project': {}}),
+            ('/api/runs/run12345/start', {}),
+            ('/api/runs/run12345/retry', {'task_id': 'T001'}),
+        ):
+            self.assertEqual(self.request('POST', path, payload)[0], 400)
+        self.assertEqual(self.fake.calls, [])
+        self.key_reader.assert_not_called()
+        self.assertEqual(self.request('POST', '/api/runs', {'mode': 'dry', 'scenario': 'rehearsal'})[0], 201)
+
     def test_cross_origin_posts_are_rejected_before_engine_or_credential_access(self):
         origins = ('https://attacker.invalid', 'null', 'http://localhost:1',
                    f'https://127.0.0.1:{self.port}',
                    f'http://127.0.0.1:{self.port}.attacker.invalid')
         paths = ('/api/runs', '/api/runs/run12345/start',
-                 '/api/runs/run12345/pause', '/api/runs/run12345/cancel')
+                 '/api/runs/run12345/pause', '/api/runs/run12345/cancel', '/api/runs/run12345/retry')
         for origin in origins:
             for path in paths:
                 with self.subTest(origin=origin, path=path):
@@ -236,7 +259,8 @@ class WorkbenchHTTPTests(unittest.TestCase):
         prices = payload['prices']
         self.assertEqual(prices['file'], 'fake-prices.json')
         self.assertIs(prices['loaded'], True)
-        self.assertEqual(prices['channel'], engine.ENDPOINT)
+        # 未配置端点时渠道回落到 'default'，不再是端点串本身。
+        self.assertEqual(prices['channel'], engine.ENDPOINT or 'default')
         self.assertEqual(prices['priced_entries'], 0)
         self.assertEqual(prices['default_currency'], 'USD')
         self.assertEqual(headers['Cache-Control'], 'no-store')
@@ -248,7 +272,8 @@ class WorkbenchHTTPTests(unittest.TestCase):
 
     def test_run_detail_and_exports_preserve_audit_and_attachment_type(self):
         detail_expected = {**self.fake.store.run,
-                           'cost': engine.run_cost(self.fake.price_table, self.fake.store.run)}
+                           'cost': engine.run_cost(self.fake.price_table, self.fake.store.run),
+                           'delivery': {'approved': False}}
         for path, expected in (('/api/runs/run12345', detail_expected),
                                ('/api/runs/run12345/export.json', self.fake.store.run)):
             with self.subTest(path=path):
@@ -257,7 +282,7 @@ class WorkbenchHTTPTests(unittest.TestCase):
                 self.assertEqual(json.loads(body), expected)
                 if path.endswith('export.json'):
                     self.assertEqual(headers['Content-Disposition'],
-                                     'attachment; filename="story-run-run12345.json"')
+                                     'attachment; filename="story-audit-run12345.json"')
         status, headers, body = self.request('GET', '/api/runs/run12345/export.md')
         self.assertEqual(status, 200)
         self.assertIn('text/markdown', headers['Content-Type'])
@@ -267,6 +292,96 @@ class WorkbenchHTTPTests(unittest.TestCase):
         self.assertIn('## 费用', body.decode())
         self.assertIn('本次运行没有任务记录', body.decode())
         self.assertNotIn(self.key, body.decode())
+
+    def test_retry_requires_explicit_attempt_and_records_conflicts(self):
+        path = '/api/runs/run12345/retry'
+        for body in ({}, {'task_id': 2}, {'task_id': ' T008 '}, {'task_id': []}):
+            self.assertEqual(self.request('POST', path, body)[0], 400)
+        self.assertEqual(self.fake.calls, [])
+        self.assertEqual(self.request('POST', path, {'task_id': 'T008', 'additional_turns': 7})[0], 202)
+        self.assertEqual(self.fake.calls, [('retry', ('run12345', 'T008'), {})])
+        self.fake.failure = engine.BusyError('已有尝试执行中。')
+        self.assertEqual(self.request('POST', path, {'task_id': 'T008'})[0], 409)
+        self.fake.failure = engine.ValidationError('旧的失败尝试已处理。')
+        self.assertEqual(self.request('POST', path, {'task_id': 'T008'})[0], 400)
+
+    def test_dry_catalog_and_creation_use_fixed_fixture_without_reading_credential(self):
+        status, _, data = self.request('GET', '/api/dry/scenarios')
+        self.assertEqual(status, 200)
+        self.assertIn('rehearsal', [item['name'] for item in json.loads(data)['scenarios']])
+        for body in ({'mode': 'dry'}, {'mode': 'dry', 'scenario': 'no-such-scenario'},
+                     {'mode': 'dry', 'scenario': 'rehearsal', 'project': {}},
+                     {'mode': 'dry', 'scenario': 'rehearsal', 'protocol': 'arbitrary'},
+                     {'mode': 'live', 'scenario': 'rehearsal'}):
+            self.assertEqual(self.request('POST', '/api/runs', body)[0], 400)
+        self.assertEqual(self.fake.calls, [])
+        params = {'scenario': 'rehearsal', 'protocol': 'openai'}
+        self.assertEqual(self.request('POST', '/api/runs', {'mode': 'dry', **params})[0], 201)
+        self.assertEqual(self.fake.calls[-1], ('create', (server.scenario_project('rehearsal'), 'dry'), {'dry': params}))
+        self.key_reader.assert_not_called()
+
+    def use_approved_run(self, mode='live'):
+        run = self.fake.store.run
+        draft = '已核验的终稿。\n只保留正文。'
+        review = {'verdict': 'pass', 'summary': 'approved', 'issues': []}
+        sha = digest(draft)
+        run.update(workflow_version=2, status='completed', phase='done', mode=mode,
+                   project={'para_max_len': 0, 'max_actor_turns': 2, 'max_staff_turns': 1},
+                   draft=draft, review=review,
+                   draft_version={'id': 'D001', 'writer_task_id': 'T001', 'sha256': sha,
+                                  'event_ids': [], 'event_sha256': event_digest([]),
+                                  'mechanical_issues': [], 'event_spans': []},
+                   approval={'draft_id': 'D001', 'sha256': sha, 'event_ids': [], 'event_spans': [],
+                             'line_links': [], 'writer_task_id': 'T001', 'reviewer_task_id': 'T002',
+                             'segmenter_task_id': None},
+                   tasks=[{'id': 'T001', 'seq': 1, 'kind': 'writer', 'status': 'completed', 'output': draft},
+                          {'id': 'T002', 'seq': 2, 'kind': 'reviewer', 'status': 'completed', 'output': review,
+                           'reviewed_version': 'D001', 'reviewed_sha256': sha}])
+        run['draft_version']['project_sha256'] = event_digest(run['project'])
+        return run, draft
+
+    def test_final_gates_current_approval_and_preserves_exact_body(self):
+        path = '/api/runs/run12345'
+        self.assertEqual(self.request('GET', path + '/final.md')[0], 409)
+        run, draft = self.use_approved_run(mode='dry')
+        status, headers, body = self.request('GET', path + '/final.md')
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Type'], 'text/markdown; charset=utf-8')
+        self.assertEqual(headers['Content-Disposition'], 'attachment; filename="story-dry-test-final-run12345.md"')
+        self.assertEqual(headers['X-Story-Mode'], 'dry')
+        self.assertEqual(body, draft.encode('utf-8'))
+        run['budget_extensions'] = [{'target': 'staff', 'turns': 2, 'reason': '交代前因'}]
+        detail = json.loads(self.request('GET', path)[2])
+        self.assertEqual(detail['delivery'], {'approved': True})
+        self.assertEqual(detail['budget_remaining']['staff_limit'], 3)
+        self.assertEqual(detail['budget_remaining']['total_extension'], engine.MAX_EXTRA_TURNS - 2)
+        for status in ('paused', 'error', 'rejected', 'cancelled'):
+            run['status'] = status
+            code, _, body = self.request('GET', path + '/final.md')
+            self.assertEqual(code, 409)
+            self.assertNotIn(draft, body.decode())
+        run['status'] = 'completed'
+        run['draft_version']['id'] = 'D003'
+        self.assertEqual(self.request('GET', path + '/final.md')[0], 409)
+        self.assertEqual(json.loads(self.request('GET', path)[2])['delivery'], {'approved': False})
+        self.assertEqual(self.request('GET', path + '/final.md', headers={'Origin': 'https://attacker.invalid'})[0], 403)
+
+    def test_cli_no_file_on_failure_explicit_retry_and_exact_approved_out(self):
+        out = Path(self.tmp.name) / 'new-target' / 'test.md'
+        args = ['--run', 'run12345', '--base', self.origin, '--quiet', '--no-autostart', '--out', str(out)]
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(run_project.main(args), 1)
+            self.assertFalse(out.parent.exists())
+            self.assertEqual(self.fake.calls, [])
+            run, draft = self.use_approved_run(mode='dry')
+            self.assertEqual(run_project.main(args), 0)
+            self.assertEqual(out.read_bytes(), draft.encode('utf-8'))
+            run.update(status='rejected', retry_task_id=None)
+            self.assertEqual(run_project.main(args), 1)
+            self.assertEqual(out.read_bytes(), draft.encode('utf-8'))
+            run.update(status='paused', phase='hold', retry_task_id='T003')
+            self.assertEqual(run_project.main(args + ['--retry-task', 'T003']), 1)
+            self.assertEqual(self.fake.calls, [('retry', ('run12345', 'T003'), {})])
 
     def test_unknown_runs_and_actions_return_404_without_dispatch(self):
         for path in ('/api/runs/missing', '/api/runs/run12345/unknown',

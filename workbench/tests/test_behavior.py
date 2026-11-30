@@ -31,7 +31,9 @@ class BehaviorTests(EngineCase):
 
         actor_call = next(call for call in fake.calls if call['kind'] == 'actor')
         projection = json.loads(actor_call['payload']['messages'][0]['content'])
+        # 主控的本拍意图要传给角色，否则角色不知道这一拍该做什么。
         self.assertEqual(projection['your_beat'], decision()['direction'])
+        self.assertEqual(projection['your_intent'], 'respond')
 
         actor_task = next(task for task in final['tasks'] if task['kind'] == 'actor')
         self.assertEqual(actor_task['output']['attempt'], ACTION)
@@ -61,7 +63,7 @@ class BehaviorTests(EngineCase):
         ]
         app, run, _ = self.make_engine(steps)
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('不得改写角色行为', final['error'])
         self.assertEqual(final['events'], run['events'])
 
@@ -73,7 +75,7 @@ class BehaviorTests(EngineCase):
 
         app, run, _ = self.make_engine([('controller', no_direction)])
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('direction', final['error'])
 
     def test_legacy_controller_behavior_author_still_allows_rewrite(self):

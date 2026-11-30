@@ -14,7 +14,7 @@
 
   function colorClass(run, id) {
     const index = arr(run?.agents).findIndex(agent => agent.id === id);
-    return index >= 0 && index < 15 ? `source-color-${index}` : id === '_author' ? 'source-color-author' : 'source-color-unknown';
+    return index >= 0 && index < 20 ? `source-color-${index}` : id === '_author' ? 'source-color-author' : 'source-color-unknown';
   }
   function decorate(node, run, id) {
     node.classList.add('agent-colored', colorClass(run, id));
@@ -102,7 +102,7 @@
     const round = mapping.rounds?.[tid];
     let label = `总任务 #${String(task.seq ?? '').padStart(2, '0')} · ${task.id}`;
     if (round?.agent_round) label = `该 agent 第 ${round.agent_round} 次 · ${label}`;
-    if (round?.actor_turn) label += ` · 角色互动第 ${round.actor_turn} 轮`;
+    if (round?.actor_turn) label += ` · 角色第 ${round.actor_turn} 次尝试（含失败）`;
     return label;
   }
   function open(mark, segment, run, mapping, callbacks, pin = false) {
@@ -137,6 +137,8 @@
     } else if (segment.match === 'exact') {
       const raw = candidate?.output || task?.output;
       if (segment.kind === 'speech') content.append(section('角色实际说出口的原话', raw?.speech));
+      else if (segment.kind === 'thought') content.append(section('已采用的角色内心（未说出口）', raw?.private_thought));
+      else if (segment.kind === 'observation') content.append(section('交代岗的已采用原稿', raw?.content));
       else {
         content.append(section('角色本人写的行为正文', raw?.attempt));
         content.append(section('主控采用的行为（逐字）', adopted.map(e => e.text).join('\n')));
@@ -145,8 +147,8 @@
         content.append(el('p', 'source-chain', `采用：${taskLabel(run, mapping, segment.adoption_task_id)}`));
       }
       if (writer) content.append(el('p', 'source-chain', `统稿：${taskLabel(run, mapping, writer.id)}`));
-      if (candidate?.raw_output) content.append(details('查看角色完整原始响应（作者可见）', candidate.raw_output));
-      if (candidate?.input) content.append(details('查看该角色本轮实际输入', candidate.input));
+      if (candidate?.raw_output) content.append(details('查看来源任务的原始响应（作者可见）', candidate.raw_output));
+      if (candidate?.input) content.append(details('查看来源任务的实际输入（作者可见）', candidate.input));
     } else if (segment.kind === 'writer') {
       content.append(el('p', 'source-explanation', '这段文字可核对到主写响应，但无法逐字关联到已采用的角色消息。它可能是衔接、描写或改写，不推断为某个角色的原话。'));
       if (task?.raw_output) content.append(details('查看主写完整真实响应', task.raw_output));
@@ -155,7 +157,8 @@
       content.append(el('p', 'source-explanation', '现有记录不足以唯一确定来源，未将它标成任何角色的原产物。'));
       if (arr(segment.alternatives).length) content.append(details('可能对应的记录（未自动选定）', segment.alternatives));
     }
-    const meta = el('p', 'source-model', run.mode === 'demo' ? '预录演示 · demo-scripted · 非真实模型产物' : `模型：${task?.model || run.model || '未记录'}`);
+    const meta = el('p', 'source-model', run.mode === 'demo' ? '预录演示 · demo-scripted · 非真实模型产物'
+      : run.mode === 'dry' ? '离线测试 · 合成协议响应 · 非真实模型产物' : `模型：${task?.model || run.model || '未记录'}`);
     content.append(meta);
     const footer = el('footer', 'source-popover-actions');
     const sourceTaskId = segment.candidate_task_id || segment.task_id;
@@ -175,9 +178,13 @@
   }
   function render(container, run, callbacks = {}) {
     hide();
-    const mapping = window.StoryProvenance.buildProvenance(run);
+    const final = callbacks.final === true && run.delivery?.approved === true;
+    const mapping = window.StoryProvenance.buildProvenance(run, { final });
     const article = el('article', 'draft-article source-article');
-    article.append(el('div', 'article-kicker', run.mode === 'demo' ? 'SCRIPTED DEMO / 预录示例正文' : 'MANUSCRIPT / 本次运行正文'), el('h3', '', run.title || run.project?.title || '正文'));
+    const mode = {demo: '预录演示', dry: '离线测试 · 合成项目'}[run.mode];
+    const version = run.draft_version?.id ? `正文 ${run.draft_version.id}` : '历史正文 · 版本未核验';
+    const edition = final ? (run.approval?.segmenter_task_id ? '已批准终稿（分段版）' : '已批准终稿') : '作者审计稿';
+    article.append(el('div', 'article-kicker', [mode, version, edition].filter(Boolean).join(' · ')), el('h3', '', run.title || run.project?.title || '正文'));
     const controls = el('div', 'source-toolbar');
     const toggleLabel = el('label', 'source-toggle');
     const toggle = el('input', ''); toggle.type = 'checkbox'; toggle.checked = showColors; toggle.id = 'sourceColorToggle';

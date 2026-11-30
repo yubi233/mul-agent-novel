@@ -1,51 +1,326 @@
 {
-  "readme": "费用单价表。prices 每条按「渠道 × 模型」单独计价：相同模型在不同渠道必须各写一条，不互相借用。input/output 为每百万 tokens 的费用（0 以上的数字即视为已填写，留 null 表示未定价）；fixed_per_call 为每次调用的固定费用，可留 null；currency 留 null 时用 default_currency。channels 把端点映射为渠道名，未列出的端点直接用端点串作渠道名；STORY_CHANNEL 环境变量可显式指定当前渠道。条目里 channel 或 model 写 \"*\" 可作该渠道/该模型的兜底单价。",
+  "readme": "费用单价表。prices 每条按「渠道 × 模型」单独计价：相同模型在不同渠道必须各写一条，不互相借用。input/output 为每百万 tokens 的费用（0 以上的数字即视为已填写，留 null 表示未定价）；fixed_per_call 为每次调用的固定费用，可留 null；currency 留 null 时用 default_currency。channels 把端点映射为渠道名，未列出的端点直接用端点串作渠道名；STORY_CHANNEL 环境变量可显式指定当前渠道。条目里 channel 或 model 写 \"*\" 可作该渠道/该模型的兜底单价。注意：本文件只是示例，channels 里的端点与模型名来自一位作者的本地部署（价格全为 null，即未定价）；接自己的网关请改成自己的端点或直接删掉，渠道名不影响运行，只影响费用换算。",
   "default_currency": "USD",
   "channels": {
     "hajimi": {
       "note": "本机模型网关",
-      "endpoints": ["http://127.0.0.1:8080"]
+      "endpoints": [
+        "http://127.0.0.1:8080"
+      ]
     }
   },
   "prices": [
-    {"channel": "hajimi", "model": "gemini-3.8-flash", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.8-flash-high", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.8-flash-low", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.8-flash-medium", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.8-flash-tiered", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.7-flash", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.7-flash-high", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.7-flash-low", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.7-flash-medium", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.7-flash-tiered", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.6-flash", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.6-flash-high", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.6-flash-low", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.6-flash-medium", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.6-flash-tiered", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.1-pro-high", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.1-pro-low", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.1-flash-image", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3.1-flash-image-preview", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3-pro-high", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3-pro-low", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3-pro-preview", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3-pro-image", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-3-flash", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-2.5-flash", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-2.5-flash-thinking", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-2.5-flash-lite", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-2.5-flash-image", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "gemini-2.5-flash-image-preview", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-opus-4-8", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-opus-4-7", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-opus-4-6", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-opus-4-6-thinking", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-opus-4-5-thinking", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-sonnet-4-6", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-sonnet-4-5", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-sonnet-4-5-thinking", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-fable-5-1", "input": null, "output": null, "fixed_per_call": null, "currency": null},
-    {"channel": "hajimi", "model": "claude-fable-5", "input": null, "output": null, "fixed_per_call": null, "currency": null}
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.8-flash",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.8-flash-high",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.8-flash-low",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.8-flash-medium",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.8-flash-tiered",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.7-flash",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.7-flash-high",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.7-flash-low",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.7-flash-medium",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.7-flash-tiered",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.6-flash",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.6-flash-high",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.6-flash-low",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.6-flash-medium",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.6-flash-tiered",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.1-pro-high",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.1-pro-low",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.1-flash-image",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3.1-flash-image-preview",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3-pro-high",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3-pro-low",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3-pro-preview",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3-pro-image",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-3-flash",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-2.5-flash",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-2.5-flash-thinking",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-2.5-flash-lite",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-2.5-flash-image",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "gemini-2.5-flash-image-preview",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-opus-4-8",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-opus-4-7",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-opus-4-6",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-opus-4-6-thinking",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-opus-4-5-thinking",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-sonnet-4-6",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-sonnet-4-5",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-sonnet-4-5-thinking",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-fable-5-1",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    },
+    {
+      "channel": "hajimi",
+      "model": "claude-fable-5",
+      "input": null,
+      "output": null,
+      "fixed_per_call": null,
+      "currency": null
+    }
   ]
 }

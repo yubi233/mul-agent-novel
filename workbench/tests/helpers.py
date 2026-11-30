@@ -97,6 +97,10 @@ class ScriptedProvider:
             self.entered.set()
             if not self.release.wait(5):
                 raise AssertionError('Test did not release the fake provider.')
+        if (kind == 'reviewer' and run['phase'] == 'checkpoint' and
+                run['checkpoint']['cause'] == 'failure' and
+                (not self.steps or self.steps[0][0] != 'reviewer')):
+            return response({'decision': 'hold', 'reason': 'Keep committed state and retry.'})
         if not self.steps:
             raise AssertionError('Unexpected extra provider call: ' + kind)
         expected, value = self.steps.popleft()
@@ -110,6 +114,8 @@ class ScriptedProvider:
 
 
 class EngineCase(unittest.TestCase):
+    auto_retries = 0
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -137,7 +143,9 @@ class EngineCase(unittest.TestCase):
         fake = ScriptedProvider(steps, block_at)
         self.fakes.append(fake)
         directory = directory or Path(self.tmp.name) / str(len(self.engines))
-        app = engine.Engine(directory, providers={'live': fake, 'demo': engine.DemoProvider()})
+        # 测试脚本严格按步数走；自动重试默认关闭，需要它的用例单独打开。
+        app = engine.Engine(directory, providers={'live': fake, 'demo': engine.DemoProvider()},
+                            auto_retries=self.auto_retries)
         self.engines.append(app)
         run = app.create(config or project(), mode)
         return app, run, fake

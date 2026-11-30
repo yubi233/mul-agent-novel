@@ -84,7 +84,7 @@ class LiveProviderTests(unittest.TestCase):
         self.assertEqual(sent['path'], '/fake-gateway/v1/messages')
         self.assertEqual(sent['key'], self.fake_key)
         self.assertEqual(sent['body'], {
-            'model': 'requested-test-model', 'max_tokens': 6000,
+            'model': 'requested-test-model', 'max_tokens': 12000,
             'system': self.payload['system'], 'messages': self.payload['messages'],
         })
         self.assertEqual(result['raw_output'], 'first second')
@@ -192,14 +192,14 @@ class LiveProviderTests(unittest.TestCase):
     def test_truncated_response_remains_auditable_and_cannot_enter_next_phase(self):
         self.enqueue(self.completion('{"action":"dispatch"', 'max_tokens'))
         with tempfile.TemporaryDirectory() as directory:
-            app = engine.Engine(directory, providers={'live': self.provider, 'demo': engine.DemoProvider()})
+            app = engine.Engine(directory, providers={'live': self.provider, 'demo': engine.DemoProvider()}, auto_retries=0)
             run = app.create(project(), 'live')
-            app.launch(run['id'], continuous=True)
+            app.launch(run['id'], continuous=False)
             app.worker.join(3)
             self.assertFalse(app.worker.is_alive())
             final = app.store.get(run['id'])
-            self.assertEqual(final['status'], 'error')
-            self.assertEqual(final['phase'], 'controller')
+            self.assertEqual(final['status'], 'paused')
+            self.assertEqual(final['phase'], 'checkpoint')
             self.assertEqual(len(final['tasks']), 1)
             self.assertIsNone(final['pending_candidate'])
             self.assertEqual(final['events'], run['events'])
@@ -231,11 +231,11 @@ class TimeoutConfigTests(unittest.TestCase):
             self.assertEqual(engine._timeout(), 420.0)
         with self.env('30'):
             self.assertEqual(engine._timeout(), 30.0)
-        with self.env('1800'):
-            self.assertEqual(engine._timeout(), 1800.0)
+        with self.env('3600'):
+            self.assertEqual(engine._timeout(), 3600.0)
 
     def test_invalid_or_out_of_range_falls_back_without_raising(self):
-        for value in ('abc', '', '29', '1801', '-5', 'NaN', 'inf'):
+        for value in ('abc', '', '29', '3601', '-5', 'NaN', 'inf'):
             with self.subTest(value=value), self.env(value):
                 self.assertEqual(engine._timeout(), 600.0)
 
@@ -245,7 +245,8 @@ class TimeoutConfigTests(unittest.TestCase):
                  mock.patch.object(engine.request, 'urlopen', side_effect=TimeoutError('x')) as opening, \
                  mock.patch.object(engine, 'read_key', return_value='k'):
                 with self.assertRaises(engine.ModelError):
-                    engine.LiveProvider().complete(
+                    # 模型与端点是必填项，测试显式给出，只考察超时。
+                    engine.LiveProvider(endpoint='http://127.0.0.1:9', model='m').complete(
                         'actor', {'system': 's', 'messages': [{'role': 'user', 'content': 'u'}]}, {})
             self.assertEqual(opening.call_args.kwargs['timeout'], 900.0)
 

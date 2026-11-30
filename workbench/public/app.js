@@ -6,14 +6,21 @@
   document.querySelectorAll('[id]').forEach((node) => { nodes[node.id] = node; });
   const STATUS = {
     idle: '待开始', waiting: '等待中', running: '执行中', paused: '已暂停',
-    completed: '已完成', error: '出错', cancelled: '已取消'
+    completed: '已完成', error: '出错', cancelled: '已取消', rejected: '未通过',
+    legacy: '历史 · 仅审计', superseded: '失败 · 已有后续尝试'
   };
-  const KIND = { controller: '主控调度', actor: '角色回应', writer: '正文成文', reviewer: '审阅检查' };
+  const KIND = { controller: '主控调度', actor: '角色回应', staff: '设定交代', writer: '正文成文', reviewer: '正文复核', segmenter: '正文分段', checkpoint: '成文前检查点复核', cognition: '认知复查' };
+  const MODE = { demo: 'DEMO · 预录演示', live: 'LIVE · 真实创作', dry: 'DRY · 离线测试' };
+  const CHECK = { hold: '保留检查点', write: '据现有材料成文', extend: '追加互动' };
+  const isLegacy = run => Boolean(run && (run.status === 'legacy' || run.workflow_version !== 2));
+  const hasDelivery = run => run?.delivery?.approved === true;
+  const taskKind = task => KIND[task.phase === 'checkpoint' || task.kind === 'checkpoint' ? 'checkpoint' : task.kind] || task.kind;
   const PHASE = {
     init: '准备就绪', initialized: '准备就绪', idle: '准备就绪', planning: '主控规划',
     controller: '主控调度', acting: '角色回应', actor: '角色回应', adjudicating: '主控裁定',
     writing: '正文成文', writer: '正文成文', reviewing: '审阅检查', reviewer: '审阅检查',
-    completed: '本次创作已完成', done: '本次创作已完成', cancelled: '运行已取消'
+    checkpoint: '成文前检查点复核', hold: '保留检查点', segmenter: '按段落整理',
+    completed: '本次创作已结束', done: '本次创作已结束', cancelled: '运行已取消'
   };
   const REVIEW_LABELS = {
     summary: '审阅摘要', verdict: '审阅结论', passed: '是否通过', score: '评分',
@@ -31,7 +38,7 @@
     ]
   };
   const state = {
-    config: null, example: null, runs: [], run: null, selectedRunId: null,
+    config: null, example: null, scenarios: [], runs: [], run: null, selectedRunId: null,
     selectedTaskId: null, selectedAgentId: null, followLatest: true,
     workspaceTab: 'draft', inspectorTab: 'input', selectionEpoch: 0,
     pollTimer: null, readingRun: false, loadingRun: false,
@@ -59,7 +66,7 @@
   function storageSet(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* Storage may be unavailable. */ } }
   function displayStatus(status) { return STATUS[status] || text(status) || '等待中'; }
   function badge(status, label) {
-    const known = ['running', 'completed', 'paused', 'error', 'cancelled', 'demo', 'live'];
+    const known = ['running', 'completed', 'paused', 'error', 'cancelled', 'demo', 'live', 'dry', 'legacy', 'rejected', 'superseded'];
     return make('span', `badge badge-${known.includes(status) ? status : 'neutral'}`, label || displayStatus(status));
   }
   function dateText(value, includeTime = true) {
@@ -100,6 +107,7 @@
   }
   function taskCostText(task) {
     if (state.run?.mode === 'demo') return '演示不计费';
+    if (state.run?.mode === 'dry') return '离线测试不计费';
     const entry = record(state.run?.cost?.tasks) ? state.run.cost.tasks[task.id] : null;
     if (!record(entry)) return '未记录';
     return entry.priced ? formatCost(entry.total, entry.currency) : '无单价';
@@ -113,8 +121,10 @@
       || array(state.run?.project?.actors).find((actor) => actor.id === id)?.name || text(id) || '未标注';
   }
   function agentKind(agent) {
-    if (['controller', 'actor', 'writer', 'reviewer'].includes(agent.kind)) return agent.kind;
+    if (Object.hasOwn(KIND, agent.kind)) return agent.kind;
     if (array(state.run?.project?.actors).some((actor) => actor.id === agent.id)) return 'actor';
+    if (array(state.run?.project?.staff).some((staff) => staff.id === agent.id)) return 'staff';
+    if (agent.id === 'segmenter') return 'segmenter';
     const lastTask = array(state.run?.tasks).find((task) => task.id === agent.last_task_id)
       || array(state.run?.tasks).find((task) => task.agent_id === agent.id);
     if (lastTask && KIND[lastTask.kind]) return lastTask.kind;
@@ -173,6 +183,23 @@
       state.config = config;
       issue('config', '');
     } catch (error) { issue('config', error.message); }
+    renderConfig();
+  }
+  async function loadScenarios() {
+    try {
+      const data = await api('/api/dry/scenarios');
+      const before = nodes.dryScenario.value;
+      state.scenarios = array(data.scenarios).filter(item => record(item) && typeof (item.name || item.id) === 'string');
+      replace(nodes.dryScenario, ...state.scenarios.map(item => {
+        const option = make('option', '', item.name || item.id);
+        option.value = item.name || item.id;
+        return option;
+      }));
+      if (state.scenarios.some(item => (item.name || item.id) === before)) nodes.dryScenario.value = before;
+    } catch (_) {
+      state.scenarios = [];
+      replace(nodes.dryScenario);
+    }
     renderConfig();
   }
   async function loadExample() {
@@ -264,7 +291,7 @@
   }
   function updateRunSummary(run) {
     const summary = {
-      id: run.id, title: run.title || run.project?.title, status: run.status, mode: run.mode,
+      id: run.id, title: run.title || run.project?.title, status: isLegacy(run) ? 'legacy' : run.status, mode: run.mode,
       created_at: run.created_at, updated_at: run.updated_at, task_count: array(run.tasks).length,
       cost: record(run.cost) ? { totals: record(run.cost.totals) ? run.cost.totals : {}, unpriced_calls: run.cost.unpriced_calls } : undefined
     };
@@ -275,7 +302,8 @@
   }
   function shouldPoll() {
     const commands = state.pending.get(state.selectedRunId);
-    return state.run?.status === 'running' || (commands && (commands.has('step') || commands.has('start')));
+    return (state.run?.status === 'running' && !isLegacy(state.run)) ||
+      (commands && (commands.has('step') || commands.has('start') || commands.has('retry')));
   }
   function schedulePoll() {
     clearTimeout(state.pollTimer);
@@ -300,11 +328,11 @@
       const updated = await api(`/api/runs/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify(payload) });
       if (state.selectedRunId === id) {
         applyRun(updated);
-        issue('run', '');
+        await fetchSelectedRun();
       } else updateRunSummary(updated);
     } catch (error) {
       if (state.selectedRunId === id) {
-        state.actionError = `${({ step: '单步执行', start: '连续运行', pause: '暂停', cancel: '取消' })[action]}未确认：${error.message} 未自动重试，请核对最新运行状态。`;
+        state.actionError = `${({ step: '单步执行', start: '连续运行', retry: '重试此任务', pause: '暂停', cancel: '取消' })[action]}未确认：${error.message} 未自动重试，请核对最新运行状态。`;
         // A failed response may still follow a successful server-side action. Read before a retry.
         await fetchSelectedRun();
       }
@@ -327,21 +355,32 @@
       ? `\n计费渠道：${text(prices.channel)}\n价格表：${prices.loaded ? `已加载（${Number(prices.priced_entries) || 0} 条已填单价，默认 ${text(prices.default_currency)}）` : `不可用：${text(prices.error)}`}\n费用为按单价表的事后换算，不是网关账单`
       : '\n价格表状态未知';
     nodes.modelBadge.title = config ? `当前运行模型：${text(state.run?.model || '尚未选择运行')}\n后端配置模型：${text(config.model)}\n服务端点：${text(config.endpoint)}\n${config.credential_configured ? '后端凭据已配置' : '后端凭据未配置'}${priceNote}` : '尚未读取到本地配置';
-    nodes.modeLive.disabled = !config?.credential_configured;
+    nodes.modeLive.disabled = config?.live_available === false;
     nodes.modeDemo.disabled = config?.demo_available === false;
-    if (nodes.modeLive.checked && nodes.modeLive.disabled && !nodes.modeDemo.disabled) nodes.modeDemo.checked = true;
-    if (nodes.modeDemo.checked && nodes.modeDemo.disabled && !nodes.modeLive.disabled) nodes.modeLive.checked = true;
+    nodes.modeDry.disabled = !state.scenarios.length;
+    const modes = [nodes.modeDemo, nodes.modeLive, nodes.modeDry];
+    if (modes.some(radio => radio.checked && radio.disabled)) {
+      const available = modes.find(radio => !radio.disabled);
+      if (available) available.checked = true;
+    }
     renderModeHelp();
   }
   function renderModeHelp() {
     const config = state.config;
     const sampleNote = state.example ? '' : ' 示例接口尚未读取成功，当前可编辑本地起始模板。';
-    if (!config) {
+    nodes.dryFields.hidden = !nodes.modeDry.checked;
+    nodes.projectFields.hidden = nodes.modeDry.checked;
+    if (nodes.modeDry.checked) {
+      const scenario = state.scenarios.find(item => (item.name || item.id) === nodes.dryScenario.value);
+      nodes.modeHelp.textContent = '运行固定合成项目，不上传作者设定，不联网、不计模型费用。' + (scenario?.description ? ` ${scenario.description}` : '');
+    } else if (!config) {
       nodes.modeHelp.textContent = `尚未读取到模型配置；真实模式暂不可用。${sampleNote}`;
+    } else if (config.live_available === false) {
+      nodes.modeHelp.textContent = `${text(config.config_error) || '后端尚未配置模型网关与模型名'}。配置后需重启服务。${sampleNote}`;
     } else if (nodes.modeLive.checked) {
       nodes.modeHelp.textContent = `真实模式将由后端请求 ${text(config.model) || '已配置模型'}。凭据只保留在后端，不会发送到本页面。${sampleNote}`;
     } else {
-      nodes.modeHelp.textContent = `演示使用预录脚本，可改标题；其余项目设定须保持示例原样。编辑场景与角色请切换真实模式。${config.credential_configured ? '' : '后端凭据未配置，真实模式暂不可用。'}${sampleNote}`;
+      nodes.modeHelp.textContent = `演示使用预录脚本，可改标题；其余项目设定须保持示例原样。编辑场景与角色请切换真实模式。${sampleNote}`;
     }
   }
   function renderRunList() {
@@ -364,8 +403,8 @@
       button.title = text(run.title) || '未命名运行';
       button.append(make('span', 'run-item-title', run.title || '未命名运行'));
       const meta = make('span', 'run-item-meta');
-      meta.append(badge(run.status), make('span', '', `${Number(run.task_count) || 0} 步`), make('span', 'run-item-mode', run.mode === 'demo' ? 'DEMO' : 'LIVE'));
-      const listCost = run.mode === 'demo' ? '' : listCostText(run.cost);
+      meta.append(badge(run.status), make('span', '', `${Number(run.task_count) || 0} 步`), make('span', 'run-item-mode', MODE[run.mode]?.split(' · ')[0] || run.mode));
+      const listCost = ['demo', 'dry'].includes(run.mode) ? '' : listCostText(run.cost);
       if (listCost) meta.append(make('span', 'run-item-cost', listCost));
       button.append(meta);
       button.addEventListener('click', () => { void selectRun(run.id); });
@@ -380,21 +419,28 @@
     nodes.runTitle.textContent = run ? text(run.title || run.project?.title || '未命名运行') : state.loadingRun ? '正在打开创作档案…' : '让每一次落笔，都有来处。';
     nodes.sceneGoal.textContent = run ? text(run.project?.scene_goal || '本次运行未设置场景目标。') : '从一个场景开始，让角色独立回应，让主控逐步裁定。';
     nodes.runPhase.textContent = run ? PHASE[run.phase] || text(run.phase) || '串行创作进行时' : 'A STORY, ONE STEP AT A TIME';
-    nodes.runStatus.className = `badge badge-${['running', 'completed', 'paused', 'error', 'cancelled'].includes(run?.status) ? run.status : 'neutral'}`;
-    nodes.runStatus.textContent = run ? displayStatus(run.status) : '待开始';
+    const status = isLegacy(run) ? 'legacy' : run?.status;
+    const chip = badge(status, run ? displayStatus(status) : '待开始');
+    nodes.runStatus.className = chip.className;
+    nodes.runStatus.textContent = chip.textContent;
     const tasks = array(run?.tasks);
     const completed = tasks.filter((task) => task.status === 'completed').length;
-    const costPart = run ? (run.mode === 'demo' ? '演示不计费' : costSummaryText(run.cost)) : '';
+    const costPart = run ? ({ demo: '演示不计费', dry: '离线测试不计费' }[run.mode] || costSummaryText(run.cost)) : '';
     nodes.taskSummary.textContent = run
       ? `${completed} / ${tasks.length} 个任务完成 · ${array(run.events).length} 条采用事件` + (costPart ? ` · 费用 ${costPart}` : '')
       : '串行调度 · 可追溯记录';
     nodes.runUpdated.textContent = run ? `更新于 ${dateText(run.updated_at)}` : '内容保存在本地';
     nodes.demoNotice.hidden = run?.mode !== 'demo';
-    nodes.draftCount.textContent = `${Array.from(text(run?.draft).replace(/\s/g, '')).length.toLocaleString('zh-CN')} 字`;
-    nodes.outputFootnote.textContent = run?.mode === 'demo' ? '预录示例 · 候选先裁定，采用后成文。' : '候选先裁定，采用后成文。';
-    [nodes.exportJson, nodes.exportMarkdown].forEach((link) => {
-      if (run) {
-        link.href = `/api/runs/${encodeURIComponent(run.id)}/export.${link === nodes.exportJson ? 'json' : 'md'}`;
+    nodes.dryNotice.hidden = run?.mode !== 'dry';
+    nodes.dryDescription.textContent = run?.mode === 'dry' ? [run.dry?.scenario, run.dry?.protocol].filter(Boolean).join(' · ') : '';
+    nodes.legacyNotice.hidden = !isLegacy(run);
+    const draft = hasDelivery(run) ? (run.final_draft || run.draft) : run?.draft;
+    nodes.draftCount.textContent = `${Array.from(text(draft).replace(/\s/g, '')).length.toLocaleString('zh-CN')} 字`;
+    nodes.outputFootnote.textContent = hasDelivery(run) ? '已批准终稿 · 导出文件与本文一致。' : run?.draft ? '此稿仅供作者审计；未获准交付。' : '候选先裁定，采用后成文。';
+    nodes.exportFinal.textContent = hasDelivery(run) ? (run.mode === 'dry' ? '下载测试终稿' : '下载终稿') : '终稿未获准';
+    [[nodes.exportFinal, 'final.md'], [nodes.exportJson, 'export.json'], [nodes.exportMarkdown, 'export.md']].forEach(([link, filename]) => {
+      if (run && (link !== nodes.exportFinal || hasDelivery(run))) {
+        link.href = `/api/runs/${encodeURIComponent(run.id)}/${filename}`;
         link.setAttribute('download', ''); link.removeAttribute('aria-disabled'); link.removeAttribute('tabindex');
       } else {
         link.removeAttribute('href'); link.removeAttribute('download'); link.setAttribute('aria-disabled', 'true'); link.setAttribute('tabindex', '-1');
@@ -405,20 +451,27 @@
   function renderControls() {
     const run = state.run;
     const pending = state.pending.get(state.selectedRunId) || new Set();
-    const starting = pending.has('step') || pending.has('start');
-    const terminal = ['completed', 'cancelled', 'error'].includes(run?.status);
+    const starting = ['step', 'start', 'retry'].some(action => pending.has(action));
+    const terminal = isLegacy(run) || ['completed', 'cancelled', 'rejected'].includes(run?.status);
     const isRunning = run?.status === 'running' || starting;
-    const canStart = run && ['idle', 'paused'].includes(run.status) && !pending.size && !run.blocked_budget;
-    nodes.budgetControls.hidden = !run?.blocked_budget || terminal;
-    nodes.extendBudgetButton.disabled = !run || terminal || isRunning || pending.size > 0;
+    const canStart = run && !terminal && ['idle', 'paused'].includes(run.status) && !pending.size && !run.blocked_budget && !run.retry_task_id && run.phase !== 'hold';
+    const heldBudget = run?.blocked_budget && !run.retry_task_id && !terminal;
+    const room = run?.budget_remaining?.per_extension ?? 20;
+    nodes.budgetControls.hidden = !heldBudget;
+    nodes.budgetHelp.textContent = room > 0 ? `可显式追加 1–${room} 轮后继续。` : '累计追加额度已用完，不能继续加轮。';
+    nodes.additionalTurns.max = String(Math.max(1, room));
+    if (room > 0 && Number(nodes.additionalTurns.value) > room) nodes.additionalTurns.value = String(room);
+    nodes.extendBudgetButton.disabled = !heldBudget || room < 1 || isRunning || pending.size > 0;
     nodes.additionalTurns.disabled = nodes.extendBudgetButton.disabled;
+    nodes.retryTaskButton.hidden = !run?.retry_task_id || terminal;
+    nodes.retryTaskButton.disabled = !run?.retry_task_id || terminal || isRunning || pending.size > 0 || !['paused', 'error'].includes(run?.status);
     nodes.stepButton.disabled = !canStart;
     nodes.startButton.disabled = !canStart;
     nodes.pauseButton.disabled = !run || !isRunning || pending.has('pause') || pending.has('cancel') || terminal;
     nodes.cancelButton.disabled = !run || terminal || pending.has('cancel');
-    nodes.headerMode.className = `badge badge-${run ? run.mode === 'demo' ? 'demo' : 'live' : 'neutral'}`;
-    nodes.headerMode.textContent = run ? run.mode === 'demo' ? 'DEMO · 预录演示' : 'LIVE · 真实创作' : '未选择运行';
-    let status = run ? `${displayStatus(run.status)} · ${array(run.tasks).length} 个任务` : state.loadingRun ? '正在读取运行…' : '准备好，开始一个新故事';
+    nodes.headerMode.className = badge(run?.mode).className;
+    nodes.headerMode.textContent = run ? MODE[run.mode] || run.mode : '未选择运行';
+    let status = run ? `${displayStatus(isLegacy(run) ? 'legacy' : run.status)} · ${array(run.tasks).length} 个任务` : state.loadingRun ? '正在读取运行…' : '准备好，开始一个新故事';
     if (pending.has('cancel')) status = '正在提交取消请求…';
     else if (pending.has('pause')) status = '正在请求暂停 · 当前调用结束后生效';
     else if (starting) status = '执行请求已提交 · 等待后端更新';
@@ -435,6 +488,45 @@
     nodes.runtimeError.hidden = !state.run?.error;
     nodes.actionError.textContent = state.actionError;
     nodes.actionError.hidden = !state.actionError;
+    renderRecovery();
+  }
+  function failingTask(run) {
+    const tasks = array(run?.tasks);
+    const candidate = run?.retry_task_id || (['checkpoint', 'hold'].includes(run?.phase) ? run?.checkpoint?.failed_task_id : null);
+    return (candidate ? tasks.find(task => task.id === candidate) : null) || tasks.findLast(task => task.status === 'error');
+  }
+  function renderRecovery() {
+    const run = state.run;
+    const failed = failingTask(run);
+    nodes.recoveryControls.hidden = !failed;
+    nodes.failureLocation.textContent = failed ? `${taskNumber(failed)} · ${taskName(failed)} · ${taskKind(failed)} · ${failed.id}${failed.error ? `：${failed.error}` : ''}` : '';
+    const checkpoint = run?.checkpoint;
+    const check = run?.checkpoint_review;
+    const extensions = array(run?.budget_extensions);
+    nodes.checkpointPanel.hidden = !checkpoint;
+    if (checkpoint) {
+      const header = make('strong', '', `成文前检查点 ${checkpoint.id || ''} · ${KIND[checkpoint.target] || checkpoint.target || '岗位未记录'}`);
+      const detail = make('p', '', [checkpoint.reason, checkpoint.pending_candidate_id ? `快照中的待裁定候选 ${checkpoint.pending_candidate_id}` : '',
+        `${array(checkpoint.event_ids).length} 条事件已采用`].filter(Boolean).join(' · '));
+      const decision = checkpoint.id && check?.checkpoint_id === checkpoint.id
+        ? [CHECK[check.decision] || check.decision, check.turns ? `追加 ${check.turns} 轮` : '', check.reason].filter(Boolean).join(' · ')
+        : '尚无该检查点的复核结论。';
+      replace(nodes.checkpointPanel, header, detail, make('p', '', `检查点复核：${decision}（不等于正文通过）`));
+    }
+    nodes.budgetPanel.hidden = !run || isLegacy(run);
+    if (run && !isLegacy(run)) {
+      const budget = run.budget_remaining || {};
+      const row = make('p', '', `角色 ${run.actor_turns ?? '—'} / ${budget.actor_limit ?? run.project?.max_actor_turns ?? '—'} 轮 · ` +
+        `交代 ${run.staff_turns ?? '—'} / ${budget.staff_limit ?? run.project?.max_staff_turns ?? '—'} 轮` +
+        (Number.isInteger(budget.total_extension) ? ` · 累计追加余量 ${budget.total_extension} 轮` : ''));
+      const section = [make('strong', '', '互动预算'), row];
+      if (extensions.length) {
+        const list = make('ul', 'review-list');
+        extensions.forEach(extension => list.append(make('li', '', `${extension.checkpoint_id || '检查点'} · ${extension.source === 'author' ? '作者' : '检查点复核'}为${KIND[extension.target] || extension.target}追加 ${extension.turns} 轮：${extension.reason || '未记录理由'}`)));
+        section.push(list);
+      }
+      replace(nodes.budgetPanel, ...section);
+    }
   }
   function renderAgents() {
     const agents = array(state.run?.agents).map((agent, index) => ({ agent, index, kind: agentKind(agent) }))
@@ -489,11 +581,11 @@
     tasks.forEach((task) => {
       const button = make('button', `timeline-task${task.id === state.selectedTaskId ? ' selected' : ''}`);
       button.type = 'button'; button.setAttribute('aria-pressed', String(task.id === state.selectedTaskId));
-      button.setAttribute('aria-label', `${taskNumber(task)} ${taskName(task)} ${KIND[task.kind] || task.kind} ${displayStatus(task.status)}`);
+      button.setAttribute('aria-label', `${taskNumber(task)} ${taskName(task)} ${taskKind(task)} ${displayStatus(task.status)}`);
       window.StoryDraftSources.decorate(button, state.run, task.agent_id);
       const top = make('span', 'timeline-task-top');
       top.append(make('span', 'task-number', taskNumber(task)), badge(task.status));
-      button.append(top, make('span', 'timeline-task-name', taskName(task)), make('span', 'timeline-task-detail', KIND[task.kind] || task.kind));
+      button.append(top, make('span', 'timeline-task-name', taskName(task)), make('span', 'timeline-task-detail', taskKind(task) + (task.retry_of ? ` · 重试 ${task.retry_of}` : '')));
       button.addEventListener('click', () => selectTask(task.id));
       fragment.append(button);
     });
@@ -520,20 +612,26 @@
       replace(nodes.draftContent, empty); return;
     }
     window.StoryDraftSources.render(nodes.draftContent, run, {
+      final: hasDelivery(run),
       onTask: (id, tab) => { setTab('inspector', tab); selectTask(id, true); }
     });
-    if (run.final_draft) {
-      nodes.draftContent.append(make('p', 'source-explanation',
-        `复核通过后已按段落口径分段（只调换行、逐字不动）：导出与正文文件使用分段正文稿（${Array.from(text(run.final_draft).replace(/\s/g, '')).length.toLocaleString('zh-CN')} 字）；上方正文与来源标注仍对应主写原稿。`));
-    }
   }
   function renderReview() {
-    const review = state.run?.review;
-    if (review === null || review === undefined) {
-      replace(nodes.reviewContent, emptyState('给文字一次回望', '审阅任务完成后，这里会展示审阅结果。\n实际输入和原始响应始终保留在任务检视中。', '审')); return;
+    const run = state.run;
+    const version = run?.draft_version;
+    const task = array(run?.tasks).find(item => item.id === run?.review_task_id);
+    const review = !isLegacy(run) && version?.id && version?.sha256 && task?.kind === 'reviewer' &&
+      task.status === 'completed' && task.reviewed_version === version.id && task.reviewed_sha256 === version.sha256 ? run.review : null;
+    if (!review) {
+      const note = isLegacy(run) ? '历史记录的复核与稿件版本无法核验。可在任务检视查看旧记录。'
+        : version?.id ? `当前稿 ${version.id} 尚无与本版本绑定的复核结论。之前的结果保留在任务检视。`
+          : '正文复核将在正文成文后出现。成文前检查点复核不等于正文通过。';
+      replace(nodes.reviewContent, emptyState('给文字一次回望', note, '审')); return;
     }
     const fragment = document.createDocumentFragment();
-    fragment.append(make('p', 'review-intro', state.run.mode === 'demo' ? '以下为预录演示的审阅结果。' : '以下内容来自本次运行的审阅输出。'));
+    const stateLabel = hasDelivery(run) ? '已批准交付' : review.verdict === 'pass'
+      ? '正文复核通过，终稿交付尚未获准' : run.status === 'rejected' ? '未通过，仅供审计' : '退回，等待返修';
+    fragment.append(make('p', 'review-intro', `${MODE[run.mode] || run.mode} · 当前稿 ${version.id} · ${stateLabel} · 复核任务 ${task.id}`));
     if (record(review)) {
       Object.entries(review).forEach(([key, value]) => {
         const section = make('section', 'review-field');
@@ -581,7 +679,7 @@
     fragment.append(make('p', 'activity-heading', `已采用事件 · ${events.length} 条。每条事件仍受其可见范围约束。`));
     if (pending) {
       const note = make('div', 'pending-note');
-      note.append(make('strong', '', `${agentName(pending.actor_id)} · 候选等待裁定`), make('p', '', pending.speech || '候选内容请查看对应任务原始输出。'), make('small', '', '尚未成为采用事件。私有内容仅在任务检视的作者视角中展示。'));
+      note.append(make('strong', '', `${agentName(pending.actor_id || pending.staff_id)} · 候选等待裁定`), make('p', '', pending.speech || '候选内容请查看对应任务原始输出。'), make('small', '', '尚未成为采用事件。私有内容仅在任务检视的作者视角中展示。'));
       if (pending.task_id) {
         const link = make('button', 'text-button', '查看候选审计 →'); link.type = 'button';
         link.addEventListener('click', () => { setTab('inspector', 'adoption'); selectTask(pending.task_id, true); }); note.append(link);
@@ -625,7 +723,9 @@
     const summary = document.createDocumentFragment();
     const title = make('div', 'selected-task-title');
     title.append(make('span', '', `${taskNumber(task)} ${taskName(task)}`), badge(task.status));
-    summary.append(title, make('p', 'selected-task-meta', `${KIND[task.kind] || task.kind} · ${dateText(task.started_at)}\n${text(task.model || state.run.model || '模型未记录')}`));
+    summary.append(title, make('p', 'selected-task-meta', `${taskKind(task)} · ${dateText(task.started_at)}\n${text(task.model || state.run.model || '模型未记录')}`));
+    if (task.logical_task_id) summary.append(make('p', 'selected-task-meta', `逻辑任务 ${task.logical_task_id} · 第 ${task.attempt || 1} 次尝试` + (task.retry_of ? ` · 重试 ${task.retry_of}` : '') + (task.superseded_by ? ` · 后续 ${task.superseded_by}` : '')));
+    if (task.reviewed_version) summary.append(make('p', 'selected-task-meta', `复核稿件：${task.reviewed_version}`));
     replace(nodes.inspectorSummary, summary);
     renderInput(task); renderRaw(task); renderAdoption(task);
   }
@@ -658,7 +758,7 @@
     fragment.append(scopeNote('原始响应 / 作者可见', '此处展示后端保存的原始文本与结构化结果。角色候选、私有自述和最终采用事件是不同记录。', true));
     if (typeof task.raw_output === 'string' && task.raw_output.length) fragment.append(detailSection('原始响应文本', task.raw_output, 'raw-output', 'RAW'));
     else fragment.append(make('p', 'code-placeholder', task.status === 'running' ? '正在等待模型响应；收到后将在这里原样展示。' : '此任务没有保存原始响应文本。'));
-    if (task.error) fragment.append(detailSection('任务错误', task.error, 'private-output'));
+    if (task.error) fragment.append(detailSection(task.error_kind ? `任务错误 · ${task.error_kind}` : '任务错误', task.error, 'private-output'));
     const metrics = make('dl', 'meta-grid');
     const entries = [
       ['模型', task.model || state.run.model || '未记录'], ['结束原因', task.stop_reason || (task.status === 'running' ? '等待返回' : '未记录')],
@@ -747,11 +847,11 @@
     if (!state.formPrepared) { resetExample(); state.formPrepared = true; }
     clearFormError(); renderConfig();
     if (!nodes.newRunDialog.open) nodes.newRunDialog.showModal();
-    nodes.newRunName.focus();
+    (nodes.modeDry.checked ? nodes.dryScenario : nodes.newRunName).focus();
   }
   function clearFormError() {
     nodes.formError.hidden = true; nodes.formError.textContent = '';
-    nodes.projectJson.removeAttribute('aria-invalid'); nodes.newRunName.removeAttribute('aria-invalid');
+    [nodes.projectJson, nodes.newRunName, nodes.modeLive, nodes.modeDemo, nodes.modeDry, nodes.dryScenario, nodes.dryProtocol].forEach(node => node.removeAttribute('aria-invalid'));
   }
   function formError(message, target = nodes.projectJson) {
     nodes.formError.textContent = message; nodes.formError.hidden = false;
@@ -774,22 +874,31 @@
     event.preventDefault();
     if (state.creating) return;
     clearFormError();
-    const title = nodes.newRunName.value.trim();
-    if (!title) { formError('请填写本次运行的标题。', nodes.newRunName); return; }
-    let project;
-    try { project = JSON.parse(nodes.projectJson.value); }
-    catch (error) { formError(`JSON 语法有误：${error.message}`); return; }
-    const validation = validateProject(project);
-    if (validation) { formError(validation); return; }
-    const mode = nodes.modeLive.checked ? 'live' : 'demo';
-    if (mode === 'live' && !state.config?.credential_configured) { formError('后端凭据尚未配置，暂时无法建立真实运行。', nodes.modeLive); return; }
-    if (mode === 'demo' && state.config?.demo_available === false) { formError('当前服务未提供演示模式。', nodes.modeDemo); return; }
-    project.title = title;
-    nodes.projectJson.value = JSON.stringify(project, null, 2);
+    const mode = nodes.modeDry.checked ? 'dry' : nodes.modeLive.checked ? 'live' : 'demo';
+    let payload;
+    if (mode === 'dry') {
+      if (!nodes.dryScenario.value) { formError('请选择离线测试场景。', nodes.dryScenario); return; }
+      payload = { mode, scenario: nodes.dryScenario.value, protocol: nodes.dryProtocol.value };
+    } else {
+      const title = nodes.newRunName.value.trim();
+      if (!title) { formError('请填写本次运行的标题。', nodes.newRunName); return; }
+      let project;
+      try { project = JSON.parse(nodes.projectJson.value); }
+      catch (error) { formError(`JSON 语法有误：${error.message}`); return; }
+      const validation = validateProject(project);
+      if (validation) { formError(validation); return; }
+      if (mode === 'live' && state.config?.live_available === false) {
+        formError(state.config?.config_error || '后端尚未配置可用的模型网关，暂时无法建立真实运行。', nodes.modeLive); return;
+      }
+      if (mode === 'demo' && state.config?.demo_available === false) { formError('当前服务未提供演示模式。', nodes.modeDemo); return; }
+      project.title = title;
+      nodes.projectJson.value = JSON.stringify(project, null, 2);
+      payload = { mode, project };
+    }
     state.creating = true; nodes.createRunButton.disabled = true; nodes.closeNewRun.disabled = true;
     nodes.createRunButton.textContent = '正在建立…';
     try {
-      const run = await api('/api/runs', { method: 'POST', body: JSON.stringify({ mode, project }) });
+      const run = await api('/api/runs', { method: 'POST', body: JSON.stringify(payload) });
       if (!record(run) || !run.id || !Array.isArray(run.tasks)) throw new Error('服务返回的运行记录不完整。请刷新档案确认是否已建立。');
       clearTimeout(state.pollTimer); state.selectionEpoch += 1; state.selectedRunId = run.id;
       state.run = null; state.selectedTaskId = null; state.selectedAgentId = null;
@@ -799,7 +908,7 @@
       nodes.newRunDialog.close(); state.formPrepared = false;
       schedulePoll();
     } catch (error) {
-      formError(`未确认建立成功：${error.message}\n请先刷新创作档案核对；页面不会自动重试，以免重复建立。`);
+      formError(`未确认建立成功：${error.message}\n请先刷新创作档案核对；页面不会自动重试，以免重复建立。`, mode === 'dry' ? nodes.dryScenario : nodes.projectJson);
       await loadRuns();
     } finally {
       state.creating = false; nodes.createRunButton.disabled = false; nodes.closeNewRun.disabled = false;
@@ -817,17 +926,26 @@
   });
   nodes.newRunForm.addEventListener('submit', createRun);
   nodes.resetExample.addEventListener('click', resetExample);
-  [nodes.modeDemo, nodes.modeLive].forEach((radio) => radio.addEventListener('change', renderModeHelp));
+  [nodes.modeDemo, nodes.modeLive, nodes.modeDry, nodes.dryScenario, nodes.dryProtocol].forEach((node) => node.addEventListener('change', () => { clearFormError(); renderModeHelp(); }));
   nodes.projectJson.addEventListener('input', clearFormError);
   nodes.newRunName.addEventListener('input', clearFormError);
   nodes.stepButton.addEventListener('click', () => { void command('step'); });
   nodes.startButton.addEventListener('click', () => { void command('start'); });
   nodes.pauseButton.addEventListener('click', () => { void command('pause'); });
   nodes.cancelButton.addEventListener('click', () => { void command('cancel'); });
+  nodes.retryTaskButton.addEventListener('click', () => {
+    const taskId = state.run?.retry_task_id;
+    if (taskId) void command('retry', { task_id: taskId });
+  });
+  nodes.viewFailedTask.addEventListener('click', () => {
+    const task = failingTask(state.run);
+    if (task) { setTab('inspector', 'raw'); selectTask(task.id, true); }
+  });
   nodes.extendBudgetButton.addEventListener('click', () => {
     const turns = Number(nodes.additionalTurns.value);
-    if (!Number.isInteger(turns) || turns < 1 || turns > 20) {
-      state.actionError = '追加预算须为 1–20 之间的整数。';
+    const max = Number(nodes.additionalTurns.max);
+    if (!Number.isInteger(turns) || turns < 1 || turns > max) {
+      state.actionError = `追加预算须为 1–${max} 之间的整数。`;
       renderNotices(); nodes.additionalTurns.focus(); return;
     }
     void command('start', { additional_turns: turns });
@@ -838,7 +956,7 @@
   });
   nodes.retryConnection.addEventListener('click', async () => {
     nodes.retryConnection.disabled = true;
-    await Promise.allSettled([loadConfig(), loadExample(), loadRuns({ select: true })]);
+    await Promise.allSettled([loadConfig(), loadExample(), loadScenarios(), loadRuns({ select: true })]);
     if (state.selectedRunId) await fetchSelectedRun();
     nodes.retryConnection.disabled = false;
   });
@@ -854,7 +972,7 @@
 
   async function boot() {
     renderRun();
-    await Promise.allSettled([loadConfig(), loadExample(), loadRuns({ select: true })]);
+    await Promise.allSettled([loadConfig(), loadExample(), loadScenarios(), loadRuns({ select: true })]);
     state.initialLoading = false;
     renderRunList(); renderConfig();
   }

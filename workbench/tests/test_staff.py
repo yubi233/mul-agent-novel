@@ -93,7 +93,7 @@ class StaffFlowTests(EngineCase):
         ]
         app, run, fake = self.make_engine(steps, config=staff_project())
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('不得改写交代稿', final['error'])
 
     def test_staff_cannot_be_perceived_even_with_hidden_facts(self):
@@ -111,7 +111,7 @@ class StaffFlowTests(EngineCase):
             ('controller', lambda run: decision('write', '', {
                 'candidate_id': run['pending_candidate']['id'], 'verdict': 'accept', 'reason': 'OK',
                 'events': [{'kind': 'speech', 'text': 'ANA_LINE', 'visible_to': ['ana'], 'fact_ids': []}]})),
-            ('writer', '正文。'),
+            ('writer', '“ANA_LINE”'),
             ('reviewer', {'verdict': 'pass', 'summary': 'OK', 'issues': []}),
         ]
         app, run, fake = self.make_engine(steps, config=staff_project())
@@ -120,6 +120,7 @@ class StaffFlowTests(EngineCase):
         bob_projection = engine.build_input(final, 'actor', 'bob')['projection']
         self.assertNotIn('Hidden', {f['id'] for f in bob_projection['known_facts']})
         self.assertNotIn('EXPO_HIDDEN', json_of(bob_projection))
+        self.assertNotIn('EXPO_HIDDEN', engine.build_input(final, 'writer')['messages'][0]['content'])
 
     def test_staff_budget_pause_and_resume(self):
         adopt_staff = lambda run: decision('write', '', {
@@ -133,6 +134,7 @@ class StaffFlowTests(EngineCase):
             ('writer', '正文。'),
             ('reviewer', {'verdict': 'pass', 'summary': 'OK', 'issues': []}),
         ]
+        steps.insert(1, ('reviewer', {'decision': 'hold', 'reason': '还需要交代'}))
         config = staff_project(max_staff_turns=0)
         app, run, fake = self.make_engine(steps, config=config)
         app.launch(run['id'], continuous=True)
@@ -145,7 +147,7 @@ class StaffFlowTests(EngineCase):
         app.launch(run['id'], continuous=True, additional_turns=1)
         final = self.wait(app, run['id'])
         self.assertEqual(final['status'], 'completed')
-        self.assertEqual(final['project']['max_staff_turns'], 1)
+        self.assertEqual(engine.turn_limit(final, 'staff'), 1)
         self.assertEqual(final['staff_turns'], 1)
 
 

@@ -79,14 +79,14 @@ class ThoughtTests(EngineCase):
         steps = base_steps(lambda run: thought_adopt(run, thought_text='主控改写的内心。'))
         app, run, fake = self.make_engine(steps)
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('不得改写角色内心', final['error'])
 
     def test_thought_cannot_leak_visible_to(self):
         steps = base_steps(lambda run: thought_adopt(run, visible=['ana', 'bob']))
         app, run, fake = self.make_engine(steps)
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('不进入任何角色感知', final['error'])
 
     def test_nonempty_allowlist_restricts_to_listed_actors(self):
@@ -96,7 +96,7 @@ class ThoughtTests(EngineCase):
         app, run, fake = self.make_engine(steps, config=config)
         self.execute(app, run['id'], continuous=True)
         final = app.store.get(run['id'])
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('不在 thought_allow 名单内', final['error'])
 
     def test_empty_allowlist_means_everyone_not_nobody(self):
@@ -116,7 +116,7 @@ class ThoughtTests(EngineCase):
         app, run, fake = self.make_engine(steps, config=config)
         self.execute(app, run['id'], continuous=True)
         final = app.store.get(run['id'])
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('已关闭内心落位', final['error'])
 
     def test_empty_private_thought_cannot_be_adopted(self):
@@ -131,7 +131,7 @@ class ThoughtTests(EngineCase):
         ]
         app, run, fake = self.make_engine(steps)
         final = self.execute(app, run['id'], continuous=True)
-        self.assertEqual(final['status'], 'error')
+        self.assertEqual(final['status'], 'paused')
         self.assertIn('没有内心内容', final['error'])
 
     def test_defaults_enable_thought_for_everyone(self):

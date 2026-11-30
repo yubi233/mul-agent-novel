@@ -1,19 +1,19 @@
 /* Pure, dependency-free source mapping for the author view. No DOM or HTML.
  *
  * Offsets are JavaScript UTF-16 offsets, end-exclusive. Concatenating segment.text
- * always reconstructs run.draft. Only current run.events supply matchable text;
+ * always reconstructs the displayed draft (run.draft by default). Only reader-visible
+ * events in that version's snapshot supply matchable text;
  * task inputs, private_thought, memories and pending candidates are never searched.
  *
  * task_id identifies the wording producer; candidate_task_id identifies the actor
  * attempt; adoption_task_id identifies a verified controller adoption. Missing or
- * ambiguous links are null. writer_task_id is the last completed writer whose
- * output or raw_output exactly equals the draft. All task attempts count in rounds
- * (ordered by numeric seq, with input order as a tie-breaker); actor_turn is global
- * among actor attempts, and null for other tasks. Missing seq is reported as null.
+ * ambiguous links are null. The versioned writer and optional segmenter are
+ * checked against the displayed text; old records use exact writer output only.
+ * All task attempts count in rounds (ordered by numeric seq, with input order
+ * as a tie-breaker); actor_turn counts actor attempts, not spent actor budget.
  *
  * Legend order is run.agents order, including currently unused agents. _author and
- * _unknown are neutral UI categories, not additional agents/color indices. The
- * engine supports at most 15 declared agents; larger legends throw RangeError.
+ * _unknown are neutral UI categories, not additional agents/color indices.
  * alternatives use the same source metadata as segments, without text/offsets.
  */
 (function (root, factory) {
@@ -36,6 +36,18 @@
   const quotes = new Map([['“', '”'], ['‘', '’'], ['「', '」'], ['『', '』'], ['"', '"'], ["'", "'"]]);
   const closers = new Set(quotes.values());
   const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+  // Line breaks are layout, not wording: a segmented paragraph may wrap inside a
+  // long action or a quoted line. Search a break-stripped copy and map offsets back.
+  function flatView(text) {
+    const pieces = [], index = [];
+    for (let i = 0; i < text.length; i++) {
+      if (lineBreak.test(text[i])) continue;
+      pieces.push(text[i]);
+      index.push(i);
+    }
+    return { text: pieces.join(''), index };
+  }
 
   function pointBefore(text, offset) {
     if (!offset) return '';
@@ -94,13 +106,17 @@
     return { inside, outside };
   }
 
-  function buildProvenance(input) {
+  function buildProvenance(input, { final = false } = {}) {
     const run = object(input) ? input : {};
-    const draft = typeof run.draft === 'string' ? run.draft : '';
+    const versioned = run.workflow_version === 2;
+    const version = object(run.draft_version) ? run.draft_version : {};
+    const approval = final && run.delivery?.approved === true ? run.approval : null;
+    const original = typeof run.draft === 'string' ? run.draft : '';
+    const isSegmented = Boolean(approval?.segmenter_task_id && typeof run.final_draft === 'string');
+    const draft = isSegmented ? run.final_draft : original;
     const agents = new Map(), legend = [];
     for (const agent of array(run.agents)) {
       if (!object(agent) || !id(agent.id) || agents.has(agent.id) || agent.id === '_author' || agent.id === '_unknown') continue;
-      if (legend.length === 15) throw new RangeError('StoryProvenance supports at most 15 declared agents.');
       const item = {
         agent_id: agent.id,
         name: typeof agent.name === 'string' ? agent.name : agent.id,
@@ -134,12 +150,25 @@
       }
     });
 
+    const isWriter = task => completed(task) && task.kind === 'writer' && task.agent_id === 'writer';
     let writer = null;
-    for (const { task } of ordered) {
-      if (tasks.get(task.id) === task && task.kind === 'writer' && task.agent_id === 'writer' && completed(task) &&
-          (task.output === draft || task.raw_output === draft)) writer = task;
+    if (versioned) {
+      const known = tasks.get(version.writer_task_id);
+      const segmenter = tasks.get(approval?.segmenter_task_id);
+      const segmentVerified = !isSegmented || (completed(segmenter) && segmenter.kind === 'segmenter' &&
+        segmenter.output === draft && draft.replace(/\r\n|\n/g, '') === original.replace(/\r\n|\n/g, '') &&
+        positions.get(segmenter.id) > positions.get(known?.id));
+      if (version.id && isWriter(known) && known.output === original && segmentVerified &&
+          (!approval || (approval.draft_id === version.id && approval.writer_task_id === known.id))) writer = known;
+    } else {
+      for (const { task } of ordered) {
+        if (tasks.get(task.id) === task && isWriter(task) && (task.output === draft || task.raw_output === draft)) writer = task;
+      }
     }
     const writerId = writer ? writer.id : null;
+    const eventIds = new Set(array(version.event_ids));
+    const displayEvents = array(run.events).filter(event => object(event) && event.reader_visible !== false &&
+      (!versioned || (writer && eventIds.has(event.id))));
     const afterWriter = task => writer && positions.get(task.id) > positions.get(writer.id);
     const name = aid => agents.has(aid) ? agents.get(aid).name : aid;
     const sourceMeta = (event, overrides) => Object.assign({
@@ -175,13 +204,14 @@
           explanation: '正文与作者提供的初始事件' + (id(event.id) ? ' ' + event.id : '') + '逐字一致；说话人身份不代表该文字由角色任务生成。'
         })];
       }
-      if (event.kind !== 'speech' && event.kind !== 'action' && event.kind !== 'thought') return [];
+      if (!['speech', 'action', 'thought', 'observation'].includes(event.kind)) return [];
       const source = tasks.get(event.source_task_id);
       if (!source) return unresolved(event, '来源任务缺失或 ID 不唯一', id(event.source_task_id));
       if (!completed(source) || afterWriter(source)) return [];
       if (own(source, 'decision') && (!object(source.decision) || source.decision.verdict !== 'accept')) return [];
-      if (source.kind !== 'actor' || !id(source.agent_id) || !agents.has(source.agent_id) ||
-          ['controller', 'writer', 'reviewer'].includes(source.agent_id)) {
+      const staff = source.kind === 'staff' && event.kind === 'observation';
+      if ((!staff && (source.kind !== 'actor' || event.kind === 'observation')) || !id(source.agent_id) || !agents.has(source.agent_id) ||
+          ['controller', 'writer', 'reviewer', 'segmenter'].includes(source.agent_id)) {
         return unresolved(event, '来源不是已声明角色的完成任务', source.id);
       }
       if (own(event, 'speaker_id') && event.speaker_id !== source.agent_id) return unresolved(event, '事件说话人与来源角色不一致', source.id);
@@ -197,10 +227,14 @@
       const matchingAdoptions = candidateId ? controllers.filter(task =>
         positions.get(task.id) > positions.get(source.id) && task.output.adoption.candidate_id === candidateId &&
         array(task.output.adoption.events).some(item => adoptedEventMatches(item, event, source))) : [];
-      const adoptions = matchingAdoptions.filter(task => !afterWriter(task));
+      const adoptions = matchingAdoptions.filter(task => !afterWriter(task) &&
+        (!event.adoption_task_id || event.adoption_task_id === task.id));
       // An actor may finish before the writer but only be accepted afterward.
-      if (matchingAdoptions.length && !adoptions.length) return [];
-      const actorWording = event.kind === 'speech' ? source.output.speech === event.text
+      if (matchingAdoptions.length && matchingAdoptions.every(afterWriter)) return [];
+      if ((versioned || staff) && !adoptions.length) return unresolved(event, '缺少与该事件匹配的主控采用任务', source.id);
+      if (event.adoption_task_id && !adoptions.length) return unresolved(event, '采用任务不匹配', source.id);
+      if (staff && source.output.content !== event.text) return unresolved(event, '事件不等于交代岗完整稿件', source.id);
+      const actorWording = staff ? true : event.kind === 'speech' ? source.output.speech === event.text
         : event.kind === 'thought' ? source.output.private_thought === event.text
         : source.output.attempt === event.text;
       if (event.kind === 'speech' && !actorWording) return unresolved(event, '事件对白不等于角色 output.speech 的完整原话', source.id);
@@ -213,7 +247,7 @@
       return links.map(adoption => {
         const aid = actorWording ? source.agent_id : 'controller';
         const wording = actorWording ?
-          (event.kind === 'speech' ? '角色 output.speech 的完整原话'
+          (staff ? '交代岗 output.content 的完整稿件' : event.kind === 'speech' ? '角色 output.speech 的完整原话'
             : event.kind === 'thought' ? '角色 output.private_thought 的完整内心原文，角色本人未说出口'
             : '角色 output.attempt 的完整措辞（结果是否成立由采用记录裁定）') :
           '主控 output.adoption.events 的动作裁定原文，不是角色 attempt 原文';
@@ -221,7 +255,7 @@
           agent_id: aid, kind: event.kind, task_id: actorWording ? source.id : adoption.id,
           candidate_task_id: source.id, adoption_task_id: adoption ? adoption.id : null, match: 'exact',
           label: name(aid) + (actorWording
-            ? (event.kind === 'speech' ? ' · 对白原文' : event.kind === 'thought' ? ' · 内心原文（未说出口）' : ' · 动作尝试原文')
+            ? (staff ? ' · 交代稿原文' : event.kind === 'speech' ? ' · 对白原文' : event.kind === 'thought' ? ' · 内心原文（未说出口）' : ' · 动作尝试原文')
             : ' · 动作裁定原文'),
           explanation: '正文逐字匹配采用事件' + (id(event.id) ? ' ' + event.id : '') + '，并核验为' + wording + '；候选任务 ' + source.id +
             (adoption ? '，采用任务 ' + adoption.id + '。' : '；未找到可核验的主控采用任务，采用任务链接留空。')
@@ -230,15 +264,51 @@
     }
 
     const blocks = quoteBlocks(draft), occurrences = new Map();
-    for (const event of array(run.events)) {
+    const flattened = flatView(draft);
+    const oneLine = value => value.replace(/[\r\n]/g, '');
+    const offsets = [0];
+    if (versioned) for (const unit of draft) offsets.push(offsets.at(-1) + unit.length);
+    const storedSpans = new Map();
+    for (const span of array(isSegmented ? approval?.event_spans : version.event_spans)) {
+      if (!object(span) || !id(span.event_id) || !Number.isInteger(span.start) || !Number.isInteger(span.end) ||
+          span.start < 0 || span.end <= span.start || span.end >= offsets.length) continue;
+      storedSpans.set(span.event_id, storedSpans.has(span.event_id) ? null : [offsets[span.start], offsets[span.end]]);
+    }
+    for (const event of displayEvents) {
       const evidence = sources(event);
       if (!evidence.length) continue;
       const length = Array.from(event.text).length;
-      for (let from = 0; from <= draft.length - event.text.length;) {
-        const at = draft.indexOf(event.text, from);
-        if (at < 0) break;
-        from = at + 1;
-        let start = at, end = at + event.text.length;
+      const span = storedSpans.get(event.id);
+      if (versioned && (span || event.kind !== 'observation')) {
+        if (!span) continue;
+        const [start, end] = span;
+        const shown = draft.slice(start, end);
+        // Segmentation may wrap a long action inside the paragraph; line breaks
+        // are not text changes and must not invalidate a verified span.
+        const flat = value => value.replace(/[\r\n]/g, '');
+        const valid = event.kind === 'speech'
+          ? blocks.outside.has(start + ':' + end) && shown[0] === '“' && shown.at(-1) === '”' &&
+            flat(shown.slice(1, -1)) === flat(event.text.replace(/^“([\s\S]*)”$/, '$1'))
+          : flat(shown) === flat(event.text);
+        if (!valid) continue;
+        const key = start + ':' + end;
+        if (!occurrences.has(key)) occurrences.set(key, { start, end, length, evidence: new Map() });
+        for (const proof of evidence) occurrences.get(key).evidence.set(JSON.stringify(proof), proof);
+        continue;
+      }
+      if (versioned && event.kind === 'observation') {
+        const only = draft.indexOf(event.text);
+        if (only >= 0 && draft.indexOf(event.text, only + 1) >= 0) continue;
+      }
+      // Match on the break-stripped copy so a paragraph wrap inside a verified
+      // action or quoted line cannot demote the whole passage to "unverified".
+      const needle = oneLine(event.text);
+      for (let from = 0; from <= flattened.text.length - needle.length;) {
+        const hit = flattened.text.indexOf(needle, from);
+        if (hit < 0) break;
+        from = hit + 1;
+        if (!needle.length) break;
+        let start = flattened.index[hit], end = flattened.index[hit + needle.length - 1] + 1;
         if (!boundary(draft, start) || !boundary(draft, end) || !wholeWord(draft, start, end)) continue;
         let quoted = false;
         if (event.kind === 'speech') {
@@ -255,7 +325,7 @@
         // Group by the original exact occurrence, before extending speech quotes.
         // Identical speech/action text must retain both sources even if only the
         // speech candidate includes surrounding punctuation in its display range.
-        const key = at + ':' + (at + event.text.length);
+        const key = hit + ':' + (hit + needle.length);
         if (!occurrences.has(key)) occurrences.set(key, { start, end, length, evidence: new Map() });
         const match = occurrences.get(key);
         match.start = Math.min(match.start, start);

@@ -80,8 +80,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .badge-live, .badge-completed { color: var(--teal); background: var(--teal-wash); }
 .badge-running { color: var(--teal); background: #e0eee7; }
 .badge-running::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: breathe 1.5s infinite; }
-.badge-error { color: var(--red); background: var(--red-wash); }
-.badge-cancelled { color: #7d766a; background: #e9e7e1; }
+.badge-error, .badge-rejected, .badge-superseded { color: var(--red); background: var(--red-wash); }
+.badge-cancelled, .badge-legacy { color: #7d766a; background: #e9e7e1; }
+.badge-dry { color: #4a4480; background: #eeebf7; }
 .connection-banner { padding: 10px 30px; display: flex; gap: 18px; justify-content: center; align-items: center; color: var(--amber); background: var(--amber-wash); border-bottom: 1px solid #eadfc9; font-size: 12px; }
 .app-layout { display: grid; grid-template-columns: 230px minmax(390px, 1fr) 360px; min-height: calc(100vh - 159px); }
 .sidebar { background: #eeeee6a1; border-right: 1px solid var(--line); padding: 27px 18px 0; display: flex; flex-direction: column; min-width: 0; }
@@ -259,6 +260,11 @@ h1, h2, h3, h4, p { margin: 0; }
 .source-color-12 { --source-ink: #7c6960; --source-wash: #e7ded9; }
 .source-color-13 { --source-ink: #875d73; --source-wash: #ead7df; }
 .source-color-14 { --source-ink: #4e7775; --source-wash: #d3e3df; }
+.source-color-15 { --source-ink: #3b6285; --source-wash: #cbe0ef; }
+.source-color-16 { --source-ink: #874b2c; --source-wash: #f2c7af; }
+.source-color-17 { --source-ink: #5d4b94; --source-wash: #dbd0f3; }
+.source-color-18 { --source-ink: #526e38; --source-wash: #dcecc7; }
+.source-color-19 { --source-ink: #884757; --source-wash: #edc6cd; }
 .source-color-author { --source-ink: #797363; --source-wash: #e8e2d3; }
 .source-color-unknown { --source-ink: #69747b; --source-wash: #e3e7e9; }
 .agent-item.agent-colored .agent-avatar { background: var(--source-wash); color: var(--source-ink); }
@@ -319,7 +325,11 @@ h1, h2, h3, h4, p { margin: 0; }
 .text-input { font-size: 13px; }
 .text-input:focus, .json-editor:focus { border-color: var(--teal); }
 .mode-fieldset { padding: 0; border: 0; margin: 20px 0 0; }
-.mode-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mode-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 12px; }
+#projectFields, #dryFields { margin-top: 18px; }
+#dryFields select + label { margin-top: 12px; }
+.checkpoint-panel p { margin-top: 4px; }
+.export-links { flex-wrap: wrap; }
 .mode-option { display: flex; align-items: flex-start; gap: 9px; border: 1px solid var(--line); border-radius: 6px; padding: 12px; cursor: pointer; }
 .mode-option:has(input:checked) { border-color: var(--teal); background: var(--teal-wash); }
 .mode-option:has(input:disabled) { opacity: .5; cursor: not-allowed; }
