@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>多 agent 协作写小说 · 工作流回放</title>
-<meta name="description" content="公开运行档案：回放任务时序，查看可核验的批准正文和给定句证据。">
+<meta name="description" content="回放多 Agent 写作：查看逐轮请求、原始响应、正文标色和批准证据。">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="draft-reader.css">
 </head>
 <body>
 <a class="skip" href="#main">跳到主内容</a>
@@ -26,7 +27,7 @@
 </header>
 
 <div class="notice">
-  <strong>公开回放与本地工作台分开。</strong> 公开版只显示精选运行的元数据及可核验的批准产物，不提供模型请求、原始响应或私有记录。若有同人正文，仅作非商业技术演示。
+  <strong>这是精选真实运行的只读回放。</strong> 可查看每轮记录的系统指令、请求消息、响应与采用结果。批准稿、历史稿和失败轨迹分别标明；同人内容仅作非商业技术演示。
 </div>
 
 <main id="main" class="shell">
@@ -50,6 +51,8 @@
         <div>
           <h2 id="demo-title"></h2>
           <p id="demo-evidence" class="goal"></p>
+          <p id="demo-goal" class="goal"></p>
+          <p id="demo-highlight" class="muted"></p>
           <p id="demo-note" class="muted"></p>
         </div>
         <div class="stat-row" id="demo-stats"></div>
@@ -67,16 +70,24 @@
       <ol class="track" id="track" aria-label="执行轨迹"></ol>
 
       <div class="panes">
-        <section class="pane">
-          <h3>批准正文 <small id="draft-hint"></small></h3>
-          <div id="proof"></div>
-          <div id="draft" class="draft"></div>
+        <section class="output-workbench" aria-label="创作输出">
+          <div class="workbench-toolbar">
+            <div class="tabs" role="tablist" aria-label="创作输出视图">
+              <button id="draftTab" class="tab active" role="tab" aria-selected="true" aria-controls="draftPanel" type="button">正文阅读</button>
+            </div>
+          </div>
+          <div id="draftPanel" class="output-panel draft-panel" role="tabpanel" aria-labelledby="draftTab">
+            <div id="proof"></div>
+            <div id="draftContent"></div>
+          </div>
+          <div class="workbench-footer"><span id="outputFootnote"></span><span id="draftCount">0 字</span></div>
         </section>
-        <section class="pane">
-          <h3>公开任务元数据</h3>
-          <div id="inspect" class="inspect"><p class="muted">播放或单步后可检查当前任务的公开字段。</p></div>
+        <section class="pane inspect-pane" aria-labelledby="inspect-title">
+          <h3 id="inspect-title">逐轮请求与响应</h3>
+          <div id="inspect" class="inspect"><p class="muted">选择轨迹上的任务，查看记录的请求与响应。</p></div>
         </section>
       </div>
+      <section id="run-details" class="run-details" aria-label="整次运行详情"></section>
     </div>
   </section>
 </main>
@@ -94,6 +105,8 @@
   <p class="muted">这些档案展示运行过程，不证明多 agent 能提高创作质量；已批准稿也不表示每个字都能归属到特定角色。</p>
 </footer>
 
+<script src="provenance.js"></script>
+<script src="draft-sources.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

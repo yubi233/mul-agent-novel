@@ -1,10 +1,12 @@
 {
   "schema_version": 2,
   "generated_at": "2026-11-30T22:08:13+08:00",
+  "note": "精选真实 live 运行记录；同人内容仅作非商业技术演示。",
   "demos": [
     {
       "id": "bb3d6279b5504f5a9b0adf0add77705a",
       "label": "火影试验场 · N03-B1（桥成之后）",
+      "title": "火影试验场 · N03-B1（桥成之后·卡多拆桥与白的葬礼）",
       "status": "completed",
       "approval_status": "approved",
       "model": "deepseek/deepseek-v4.1-flash",
@@ -13,26 +15,38 @@
       "task_count": 30,
       "event_count": 21,
       "draft_chars": 3880,
+      "dialogue_ratio": 0.1513,
+      "attribution_coverage": 0.9119,
+      "highlight": "火影样板：主写、同版复核、分段与最终哈希可核验。",
       "review_verdict": "pass",
-      "fanfic_note": "火影忍者同人演示，非商业用途。"
+      "fanfic_note": "火影忍者同人演示，非商业用途。",
+      "total_input_tokens": 206069,
+      "total_output_tokens": 121854
     },
     {
       "id": "345551600b544001b1535ae08aca723f",
       "label": "斗罗奶龙 · B1（历史样本 · 通过）",
+      "title": "斗罗奶龙 · B1（街头独行与初遇示警）",
       "status": "completed",
       "approval_status": "legacy_pass",
       "model": "gemini-3.8-flash",
       "created_at": "2026-11-11T01:54:29+08:00",
       "agent_count": 6,
       "task_count": 10,
-      "event_count": null,
+      "event_count": 9,
       "draft_chars": 1214,
+      "dialogue_ratio": 0.1442,
+      "attribution_coverage": 0.0153,
+      "highlight": "设定交代岗与预置给定句；当时复核通过。",
       "review_verdict": "pass",
-      "fanfic_note": "斗罗大陆同人演示，非商业用途。"
+      "fanfic_note": "斗罗大陆同人演示，非商业用途。",
+      "total_input_tokens": 137728,
+      "total_output_tokens": 19167
     },
     {
       "id": "68998d41e0d9474eb2cdfee52f32febd",
       "label": "鹅城 · 一碗凉粉（首跑 · 复核退回）",
+      "title": "鹅城 · 一碗凉粉",
       "status": "completed",
       "approval_status": "legacy_revise",
       "model": "deepseek/deepseek-v4.1-flash",
@@ -41,40 +55,58 @@
       "task_count": 35,
       "event_count": 32,
       "draft_chars": 1830,
+      "dialogue_ratio": 0.1082,
+      "attribution_coverage": 0.6758,
+      "highlight": "首跑：15 角色轮、1830 字，保留当时的退回复核。",
       "review_verdict": "revise",
-      "fanfic_note": "《让子弹飞》同人演示，非商业用途。"
+      "fanfic_note": "《让子弹飞》同人演示，非商业用途。",
+      "total_input_tokens": 464223,
+      "total_output_tokens": 12147
     },
     {
       "id": "5aa5d39df0f144b5a01b4e8eae36986d",
       "label": "斗罗奶龙 · B2–B4 连写（历史样本 · 退回）",
+      "title": "斗罗奶龙 · B2–B4 连写（死巷救场→进店→理念启蒙→谈判→留宿）",
       "status": "completed",
       "approval_status": "legacy_revise",
       "model": "gemini-3.8-flash",
       "created_at": "2026-11-11T04:01:57+08:00",
       "agent_count": 9,
       "task_count": 85,
-      "event_count": null,
+      "event_count": 66,
       "draft_chars": 3666,
+      "dialogue_ratio": 0.3432,
+      "attribution_coverage": 0.3605,
+      "highlight": "三批连写；85 项任务、40 角色轮，当时复核退回。",
       "review_verdict": "revise",
-      "fanfic_note": "斗罗大陆同人演示，非商业用途。"
+      "fanfic_note": "斗罗大陆同人演示，非商业用途。",
+      "total_input_tokens": 1183972,
+      "total_output_tokens": 89441
     },
     {
       "id": "9dfb77d950f04cc2989d30dd98a04f58",
       "label": "斗罗奶龙 · B1 v2（历史样本 · 退回）",
+      "title": "斗罗奶龙 · B1（街头独行与初遇示警）",
       "status": "completed",
       "approval_status": "legacy_revise",
       "model": "gemini-3.8-flash",
       "created_at": "2026-11-11T01:18:58+08:00",
       "agent_count": 5,
       "task_count": 5,
-      "event_count": null,
+      "event_count": 6,
       "draft_chars": 1011,
+      "dialogue_ratio": 0.0831,
+      "attribution_coverage": 0.0103,
+      "highlight": "给定句作为初始事件；5 项任务，当时复核退回。",
       "review_verdict": "revise",
-      "fanfic_note": "斗罗大陆同人演示，非商业用途。"
+      "fanfic_note": "斗罗大陆同人演示，非商业用途。",
+      "total_input_tokens": 36955,
+      "total_output_tokens": 5331
     },
     {
       "id": "9244fb15176c453c963192d46aa8c0fd",
       "label": "鹅城 · 一碗凉粉（失败记录）",
+      "title": "鹅城 · 一碗凉粉",
       "status": "error",
       "approval_status": "legacy_unverified",
       "model": "deepseek/deepseek-v4.1-flash",
@@ -83,8 +115,13 @@
       "task_count": 69,
       "event_count": 95,
       "draft_chars": null,
+      "dialogue_ratio": 0.0,
+      "attribution_coverage": 0.0,
+      "highlight": "69 项任务、95 条事件；最后一次调度失败，未进入主写与复核。",
       "review_verdict": null,
-      "fanfic_note": "《让子弹飞》同人演示，非商业用途。"
+      "fanfic_note": "《让子弹飞》同人演示，非商业用途。",
+      "total_input_tokens": 704158,
+      "total_output_tokens": 28022
     }
   ]
 }

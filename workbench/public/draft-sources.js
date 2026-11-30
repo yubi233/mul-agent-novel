@@ -147,8 +147,12 @@
         content.append(el('p', 'source-chain', `采用：${taskLabel(run, mapping, segment.adoption_task_id)}`));
       }
       if (writer) content.append(el('p', 'source-chain', `统稿：${taskLabel(run, mapping, writer.id)}`));
-      if (candidate?.raw_output) content.append(details('查看来源任务的原始响应（作者可见）', candidate.raw_output));
-      if (candidate?.input) content.append(details('查看来源任务的实际输入（作者可见）', candidate.input));
+      const wordingTask = task || candidate;
+      if (wordingTask?.raw_output) content.append(details('查看来源任务的原始响应', wordingTask.raw_output));
+      if (wordingTask?.input) content.append(details('查看来源任务的实际输入', wordingTask.input));
+      if (candidate && candidate !== wordingTask && candidate.raw_output) {
+        content.append(details('查看角色候选的原始响应', candidate.raw_output));
+      }
     } else if (segment.kind === 'writer') {
       content.append(el('p', 'source-explanation', '这段文字可核对到主写响应，但无法逐字关联到已采用的角色消息。它可能是衔接、描写或改写，不推断为某个角色的原话。'));
       if (task?.raw_output) content.append(details('查看主写完整真实响应', task.raw_output));
@@ -157,6 +161,7 @@
       content.append(el('p', 'source-explanation', '现有记录不足以唯一确定来源，未将它标成任何角色的原产物。'));
       if (arr(segment.alternatives).length) content.append(details('可能对应的记录（未自动选定）', segment.alternatives));
     }
+    callbacks.appendEvidence?.(content, segment, run);
     const meta = el('p', 'source-model', run.mode === 'demo' ? '预录演示 · demo-scripted · 非真实模型产物'
       : run.mode === 'dry' ? '离线测试 · 合成协议响应 · 非真实模型产物' : `模型：${task?.model || run.model || '未记录'}`);
     content.append(meta);
@@ -180,10 +185,14 @@
     hide();
     const final = callbacks.final === true && run.delivery?.approved === true;
     const mapping = window.StoryProvenance.buildProvenance(run, { final });
+    if (typeof callbacks.expectedText === 'string' &&
+        mapping.segments.map(segment => segment.text).join('') !== callbacks.expectedText) {
+      mapping.segments = [];
+    }
     const article = el('article', 'draft-article source-article');
     const mode = {demo: '预录演示', dry: '离线测试 · 合成项目'}[run.mode];
     const version = run.draft_version?.id ? `正文 ${run.draft_version.id}` : '历史正文 · 版本未核验';
-    const edition = final ? (run.approval?.segmenter_task_id ? '已批准终稿（分段版）' : '已批准终稿') : '作者审计稿';
+    const edition = callbacks.edition ?? (final ? (run.approval?.segmenter_task_id ? '已批准终稿（分段版）' : '已批准终稿') : '作者审计稿');
     article.append(el('div', 'article-kicker', [mode, version, edition].filter(Boolean).join(' · ')), el('h3', '', run.title || run.project?.title || '正文'));
     const controls = el('div', 'source-toolbar');
     const toggleLabel = el('label', 'source-toggle');
@@ -206,6 +215,7 @@
     const note = el('p', 'source-method-note', '实线：逐字对应已采用消息；虚线：主写组织、未逐字对应角色原文。作者开场与来源待核另列。标色不会改动正文。');
     const body = el('div', `draft-text source-manuscript${showColors ? '' : ' sources-off'}`);
     body.id = 'sourceManuscript';
+    if (!mapping.segments.length && callbacks.expectedText) body.textContent = callbacks.expectedText;
     for (const [index, s] of mapping.segments.entries()) {
       if (!s.text.trim()) { body.append(document.createTextNode(s.text)); continue; }
       const mark = el('mark', `source-mark ${colorClass(run, s.agent_id)}${s.match === 'exact' ? ' source-exact' : ' source-organized'}`, s.text);

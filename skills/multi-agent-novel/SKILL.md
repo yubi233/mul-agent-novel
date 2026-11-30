@@ -280,12 +280,13 @@ python3 tools/dry_run.py --scenario rehearsal --protocol openai --retry
 
 **在线回放：https://yubi233.github.io/mul-agent-novel/**（源码 https://github.com/yubi233/mul-agent-novel）。`site/` 是静态、脱敏的回放页，由 GitHub Pages 在 `main` 分支的 `site/**` 变更时自动部署；根目录 `index.html` 默认跳转到 `/site/`。
 
-历史记录可以展示任务轨迹和失败原因分类；只有具备完整证据的新样本才可展示获准正文。公开页面不发布角色私卡、未采用内心、原始提示词和模型响应。工作台本地的作者审计视图与公开回放不同。回放默认每步 5 秒。
+公开页只回放明确选中的运行，保留每轮系统指令、消息、原始响应、结构化产物、采用事件和失败／重试记录；导出前清理凭据。私卡、内心候选与中间稿可能存在于调用记录，不等于已进入正文，不要把未经同意公开的其他运行加入选样。历史正文按当时的复核结论展示，只有版本门禁通过才标「已批准」。回放默认每步 5 秒。
 
 生成回放数据：
 
 ```bash
-python3 tools/export_demos.py --runs <data/runs 目录> --out site/data/demos
+python3 tools/export_demos.py --runs /path/to/original-runs \
+  --runs /path/to/older-archives --out /path/to/replay-preview
 ```
 
 ## 四、目录
