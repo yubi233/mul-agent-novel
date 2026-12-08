@@ -59,6 +59,8 @@ async function boot() {
     $('#demo-count').textContent = `${demos.length} 份运行档案`;
     $('#rail-hint').textContent = '已批准优先 · 失败记录最后';
     const list = $('#demo-list');
+    const requested = new URLSearchParams(window.location.search).get('demo');
+    let selected;
     for (const demo of demos) {
       const button = el('button', 'demo-item');
       button.type = 'button';
@@ -69,8 +71,9 @@ async function boot() {
       button.append(el('span', `tag ${Object.hasOwn(TAG_CLASS, demo.approval_status) ? TAG_CLASS[demo.approval_status] : ''}`, approvalLabel(demo)));
       button.addEventListener('click', () => load(demo.id, button));
       list.append(button);
+      if (demo.id === requested) selected = button;
     }
-    if (list.firstElementChild) list.firstElementChild.click();
+    if (selected || list.firstElementChild) (selected || list.firstElementChild).click();
     else empty('暂无已公开的运行档案。');
   } catch {
     $('#demo-count').textContent = '未载入';
